@@ -1,0 +1,41 @@
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    environment:
+      POSTGRES_USER: transit
+      POSTGRES_PASSWORD: transit
+      POSTGRES_DB: transit
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U transit"]
+      interval: 5s
+      retries: 10
+
+  worker:
+    build: .
+    command: yyc-transit-worker
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://transit:transit@db:5432/transit
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  mcp:
+    build: .
+    command: yyc-transit-mcp --transport streamable-http --host 0.0.0.0
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://transit:transit@db:5432/transit
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:

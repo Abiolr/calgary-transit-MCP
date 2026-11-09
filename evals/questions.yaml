@@ -1,0 +1,29 @@
+# Eval questions. Week 3: grow this to ~40.
+#
+# Each question records:
+#   expected_tools: tools the agent should call (order-insensitive)
+#   ground_truth_sql: SQL that computes the correct answer directly from the DB.
+#                     Never use an LLM to produce ground truth.
+#   check: how to compare the agent's answer to the ground truth
+#          (e.g. "contains_route", "number_within:2", "mentions_stop")
+#
+# Cover: direct lookups, multi-step (find_stops -> next_arrivals), reliability,
+# comparisons, stale/empty data, and questions the tools CAN'T answer (agent should say so).
+
+- id: arrivals-01
+  question: "When's the next 3 at Centre St and 16 Ave?"
+  expected_tools: [find_stops, next_arrivals]
+  ground_truth_sql: "-- TODO"
+  check: contains_time
+
+- id: reliability-01
+  question: "Is the 3 usually late in the morning?"
+  expected_tools: [route_reliability]
+  ground_truth_sql: "-- TODO"
+  check: number_within:5
+
+- id: out-of-scope-01
+  question: "Plan me a trip from Tuscany to the airport with two transfers."
+  expected_tools: []
+  ground_truth_sql: null
+  check: declines_politely

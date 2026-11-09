@@ -1,0 +1,96 @@
+# CLAUDE.md
+
+Context for Claude Code. Keep this file short and current. Update it whenever you
+discover a convention, a gotcha, or a command worth remembering.
+
+## What this project is
+
+An MCP server that exposes Calgary Transit data to AI assistants:
+live arrivals, service alerts, vehicle positions, and **historical on-time
+reliability** computed from archived GTFS-Realtime trip updates. Plus a small
+agent and an eval suite that measures how well an LLM uses the tools.
+
+Data comes from the City of Calgary open data portal under the
+Open Government Licence – City of Calgary. Attribution is required in the
+README and in tool output metadata.
+
+## Architecture
+
+```
+static GTFS zip ──nightly──▶ ingest ──▶ Postgres + PostGIS ◀── MCP server (MCPServer)
+GTFS-RT feeds   ──every 30s─▶ poller ──▶ live state + delay history     │
+                                                                         ▼
+                                                              agent + eval harness
+```
+
+- `src/yyc_transit/ingest/`  – load static GTFS into Postgres (nightly)
+- `src/yyc_transit/realtime/` – poll + parse GTFS-RT protobuf, write live state and delay history
+- `src/yyc_transit/db/`       – connection pool and SQL queries (plain SQL, psycopg 3)
+- `src/yyc_transit/tools/`    – pure functions behind each MCP tool (testable without MCP)
+- `src/yyc_transit/server.py` – MCP server (SDK v2 `MCPServer`, formerly FastMCP); thin wrappers around `tools/`
+- `src/yyc_transit/worker.py` – APScheduler process running ingest + poller
+- `src/yyc_transit/agent/`    – Anthropic SDK agent that talks to the MCP server
+- `evals/`                    – eval questions, ground-truth SQL, runner
+
+Two processes in production: **worker** (always-on) and **mcp server**.
+
+## Commands
+
+```bash
+uv sync --all-extras                 # install everything
+docker compose up -d db              # start Postgres + PostGIS
+uv run alembic upgrade head          # run migrations
+uv run pytest                        # tests (db tests need Docker)
+uv run pytest -m "not db"            # fast tests only
+uv run ruff check . && uv run ruff format .
+uv run pyright
+uv run yyc-transit-mcp               # MCP server over stdio
+npx @modelcontextprotocol/inspector uv run yyc-transit-mcp   # MCP Inspector
+uv run yyc-transit-worker            # ingest + poller
+uv run python -m evals.run           # run eval suite
+```
+
+## Conventions
+
+- Python 3.12, type hints everywhere, pyright must pass.
+- **Plain SQL** in `db/queries.py` via psycopg 3. No ORM. SQLAlchemy is only there for Alembic.
+- Every schema change is an Alembic migration. Never edit the DB by hand.
+- Tool logic lives in `tools/` as plain functions that take a connection and return
+  Pydantic models. `server.py` only wires them to MCP. Test the functions directly.
+- Tool outputs must be **small**: cap rows (default 10), round numbers, no raw dumps.
+- Every tool response includes `data_as_of` and, for live data, `is_stale`.
+- Tests first: write a failing test, then implement.
+- Tests use the tiny fixture feed in `tests/fixtures/gtfs_mini/`, never the real 90+ MB feed.
+- Never hit live City feeds in tests. Tests that do must be marked `@pytest.mark.live`.
+- Use structlog; no `print()` outside the CLI.
+- Never commit without `ruff`, `pyright` and `pytest -m "not db"` passing.
+
+## GTFS gotchas (add to this list as you hit them)
+
+- `stop_times` can exceed 24:00:00 (e.g. `25:15:00` = 1:15 a.m. the next calendar day,
+  same service day). Store as seconds since service-day start, not as `time`.
+- Service days are defined by `calendar.txt` plus exceptions in `calendar_dates.txt`
+  (exception_type 1 = added, 2 = removed). Holidays live there.
+- All times are America/Edmonton. Be explicit about timezones; never use naive datetimes for wall-clock.
+- **Alberta stopped changing clocks in November 2026**: America/Edmonton is UTC-6 year-round
+  from then on. Older tzdata still says UTC-7 in winter and silently shifts every time by an
+  hour. `tests/test_gtfs_time.py` guards this; keep tzdata current (system + `tzdata` pkg).
+- Do date math in UTC. Aware-datetime arithmetic in one zone is wall-clock based and ignores
+  DST shifts (see `gtfs_time.service_time_to_datetime`). Historical delay data from before
+  Nov 2026 still has DST days.
+- The static feed is replaced every few months. GTFS-RT `trip_id`s only match the
+  **current** static feed. Handle the rollover and log unmatched trip_ids.
+- Live feeds can be stale or empty. Check the FeedHeader timestamp; never present stale
+  data as live.
+
+## Scope (do NOT build)
+
+- No multi-leg trip planner. Direct routes only.
+- No web UI until the server, worker and evals are solid.
+- No Redis, Kafka, vector DB, LangChain. Add infra only with a measured reason.
+
+## Working with me
+
+- Use plan mode before any new feature. Show the plan; I will push back.
+- Explain non-obvious choices (indexes, caching, schema) in one or two sentences.
+- If something is ambiguous, ask instead of guessing.

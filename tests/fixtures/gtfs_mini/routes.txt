@@ -1,0 +1,3 @@
+route_id,agency_id,route_short_name,route_long_name,route_type
+R3,TEST,3,Centre Street,3
+R201,TEST,201,Red Line,0
