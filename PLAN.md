@@ -9,14 +9,14 @@ Start every session with plan mode, end it with tests passing and a commit.
       Claude Code to help you write `.claude/settings.json`: allowed commands, a deny rule
       for `.env`, and hooks that run ruff after edits and the fast tests when it stops.
       Understand every line before you accept it.
-- [ ] **Schema design (plan mode).** Tables for agency, routes, stops (PostGIS point),
+- [x] **Schema design (plan mode).** Tables for agency, routes, stops (PostGIS point),
       trips, stop_times (times as seconds-since-service-day), calendar, calendar_dates,
       feed_versions. Decide indexes. Write it as an Alembic migration.
-- [ ] **Static ingest.** Load `tests/fixtures/gtfs_mini/` into the DB. Tests check row
+- [x] **Static ingest.** Load `tests/fixtures/gtfs_mini/` into the DB. Tests check row
       counts, a 25:xx:xx stop_time, and a calendar_dates removal.
-- [ ] **Real feed ingest.** Download the real zip, load it in a transaction, record a
+- [x] **Real feed ingest.** Download the real zip, load it in a transaction, record a
       `feed_versions` row. Measure how long it takes and write it in the README.
-- [ ] **Service-day logic.** `active_service_ids(date)` handling calendar + exceptions.
+- [x] **Service-day logic.** `active_service_ids(date)` handling calendar + exceptions.
       Test against a holiday in the fixture.
 
 ## Week 2 – Realtime + tools

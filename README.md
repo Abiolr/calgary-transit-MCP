@@ -49,6 +49,28 @@ GTFS-RT feeds   ──every 30s─▶ poller ──▶ live state + delay histor
                                                               agent + eval harness
 ```
 
+## Static ingest
+
+```bash
+uv run yyc-transit-ingest --download            # fetch the City feed and load it
+uv run yyc-transit-ingest --source path/to/gtfs  # a zip or a directory
+```
+
+The whole load is one transaction (readers see the old feed until commit), and an
+unchanged feed is detected by SHA-256 and skipped.
+
+Measured 2026-11-09 on an M-series MacBook, Postgres 16 + PostGIS 3.4 in Docker:
+
+| | |
+|---|---|
+| Download (10 MB zip, 62 MB unzipped) | 1.5 s |
+| Load (COPY + indexes, one transaction) | **5.4 s** |
+| stop_times | 927,070 |
+| trips | 27,634 |
+| stops | 6,213 |
+| routes | 261 |
+| service dates | 2026-10-13 to 2026-12-20 |
+
 ## Evals
 
 _TODO: tool-selection accuracy, answer correctness, latency, before/after numbers._

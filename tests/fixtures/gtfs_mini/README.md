@@ -7,6 +7,8 @@ Deliberate edge cases:
 - Service `WKDY` is removed on 2026-11-11 via `calendar_dates.txt` (exception_type 2).
 - Service `HOL` is added on 2026-11-11 (exception_type 1).
 - Route 201 is a light rail route (route_type 0); route 3 is a bus (route_type 3).
+- Like the real Calgary feed: `agency.txt` has no `agency_id` (allowed for single-agency
+  feeds) and `routes.txt` has no `agency_id`; stop S1's latitude has leading spaces.
 
 When you hit a new edge case in the real feed, add a minimal version of it here first,
 then write the test.

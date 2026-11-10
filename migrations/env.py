@@ -5,7 +5,8 @@ from yyc_transit.config import get_settings
 
 
 def _sqlalchemy_url() -> str:
-    url = get_settings().database_url
+    # Tests set sqlalchemy.url to point at a throwaway container; otherwise use settings.
+    url = context.config.get_main_option("sqlalchemy.url") or get_settings().database_url
     # psycopg 3 driver for SQLAlchemy
     return url.replace("postgresql://", "postgresql+psycopg://", 1)
 
