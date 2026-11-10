@@ -8,6 +8,7 @@ ToolError raised in tools/ reaches the model as an error message it can act on.
 import argparse
 import os
 from datetime import datetime
+from importlib.metadata import version
 
 from mcp.server.mcpserver import MCPServer  # MCP Python SDK v2 (was FastMCP in v1)
 from mcp.types import ToolAnnotations
@@ -29,6 +30,9 @@ from yyc_transit.tools.reliability import Window
 
 mcp = MCPServer(
     "yyc-transit",
+    title="Calgary Transit",
+    version=version("yyc-transit-mcp"),
+    website_url="https://github.com/Abiolr/calgary-transit-MCP",
     instructions=(
         "Calgary Transit schedules, live arrivals, alerts and historical reliability. "
         "Times are Calgary local time. If meta.is_stale is true, tell the user the live "

@@ -7,6 +7,7 @@ from typing import Any
 import pytest
 from mcp.types import CallToolResult, TextContent, Tool
 
+from yyc_transit.agent import agent as agent_module
 from yyc_transit.agent.agent import agent_loop, to_anthropic_tools
 
 MODEL = "claude-haiku-5-5"
@@ -199,3 +200,23 @@ def test_mcp_tools_to_anthropic() -> None:
     assert to_anthropic_tools([tool]) == [
         {"name": "find_stops", "description": "Find stops.", "input_schema": {"type": "object"}}
     ]
+
+
+def test_server_params_from_repo_checkout() -> None:
+    # In the repo, the server runs from src/ (the hidden-.pth workaround in CLAUDE.md).
+    root = agent_module.repo_checkout()
+    assert root is not None and (root / "pyproject.toml").exists()
+    params = agent_module._server_params({"YYC_TRANSIT_NOW": "x"})
+    assert params.env is not None
+    assert params.env["PYTHONPATH"] == str(root / "src")
+    assert params.env["YYC_TRANSIT_NOW"] == "x"
+    assert params.args == ["-m", "yyc_transit.server"]
+
+
+def test_server_params_from_installed_package(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Installed from PyPI there is no repo: run the installed server module as-is.
+    monkeypatch.setattr(agent_module, "repo_checkout", lambda: None)
+    monkeypatch.delenv("PYTHONPATH", raising=False)
+    params = agent_module._server_params(None)
+    assert params.env is not None and "PYTHONPATH" not in params.env
+    assert params.cwd is None

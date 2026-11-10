@@ -1,0 +1,33 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.Abiolr/yyc-transit-mcp",
+  "title": "Calgary Transit",
+  "description": "Calgary Transit live arrivals, service alerts, bus positions and on-time reliability.",
+  "version": "0.1.0",
+  "repository": {
+    "url": "https://github.com/Abiolr/calgary-transit-MCP",
+    "source": "github"
+  },
+  "websiteUrl": "https://github.com/Abiolr/calgary-transit-MCP",
+  "packages": [
+    {
+      "registryType": "pypi",
+      "registryBaseUrl": "https://pypi.org",
+      "identifier": "yyc-transit-mcp",
+      "version": "0.1.0",
+      "runtimeHint": "uvx",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "DATABASE_URL",
+          "description": "Postgres + PostGIS database kept up to date by yyc-transit-worker (see README).",
+          "isRequired": true,
+          "isSecret": true,
+          "placeholder": "postgresql://transit:transit@localhost:5432/transit"
+        }
+      ]
+    }
+  ]
+}

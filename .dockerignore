@@ -1,0 +1,16 @@
+# Keep the build context small and secret-free: only pyproject, uv.lock, README, LICENSE,
+# src/ and alembic.ini are copied into the image.
+.git
+.venv
+.env
+.env.*
+.envrc
+.claude
+.pytest_cache
+.ruff_cache
+**/__pycache__
+dist
+evals
+tests
+scripts
+docs

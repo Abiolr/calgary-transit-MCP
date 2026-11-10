@@ -23,7 +23,16 @@ from mcp.types import CallToolResult, TextContent, Tool
 from yyc_transit.config import get_settings
 from yyc_transit.gtfs_time import CALGARY_TZ
 
-REPO_ROOT = Path(__file__).resolve().parents[3]
+
+def repo_checkout() -> Path | None:
+    """The repo root when running from a source checkout (src/ layout), else None."""
+    src = Path(__file__).resolve().parents[2]
+    root = src.parent
+    if src.name == "src" and (root / "pyproject.toml").exists():
+        return root
+    return None
+
+
 MAX_TOKENS = 16000
 
 SYSTEM_PROMPT = """\
@@ -192,14 +201,15 @@ async def agent_loop(
 
 
 def _server_params(extra_env: dict[str, str] | None) -> StdioServerParameters:
-    env = {
-        **os.environ,
+    """Run the MCP server with this interpreter: the same install, so the same version."""
+    env = dict(os.environ)
+    root = repo_checkout()
+    if root is not None:
         # Don't rely on the editable-install .pth: macOS can hide it (see CLAUDE.md).
-        "PYTHONPATH": str(REPO_ROOT / "src"),
-        **(extra_env or {}),
-    }
+        env["PYTHONPATH"] = str(root / "src")
+    env.update(extra_env or {})
     return StdioServerParameters(
-        command=sys.executable, args=["-m", "yyc_transit.server"], env=env, cwd=REPO_ROOT
+        command=sys.executable, args=["-m", "yyc_transit.server"], env=env, cwd=root
     )
 
 

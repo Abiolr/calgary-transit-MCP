@@ -34,7 +34,7 @@
       "Bash(git commit *)",
       "Bash(git push *)",
       "Bash(psql *)",
-      "Edit(migrations/versions/**)"
+      "Edit(src/yyc_transit/migrations/versions/**)"
     ],
     "deny": [
       "Read(./.env)",

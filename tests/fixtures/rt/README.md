@@ -19,3 +19,5 @@ Quirks these snapshots capture (tests depend on them):
 - 5 trip_ids and 4 vehicle trip_ids don't exist in the static feed.
 - Every alert has an empty `header_text`; the text is HTML in `description_text`, with the
   effect in `<div data-effect="DETOUR">`.
+
+Data: contains information licensed under the Open Government Licence – City of Calgary.

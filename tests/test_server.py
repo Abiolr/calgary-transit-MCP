@@ -18,3 +18,11 @@ async def test_tools_registered_with_descriptions() -> None:
     assert names == EXPECTED_TOOLS
     for tool in tools:
         assert tool.description and len(tool.description) > 20, tool.name
+
+
+def test_server_reports_package_version() -> None:
+    # Clients and registries show this; it used to be empty.
+    from importlib.metadata import version
+
+    assert mcp.version == version("yyc-transit-mcp")
+    assert mcp.title == "Calgary Transit"
