@@ -18,7 +18,10 @@
       "Bash(git diff *)",
       "Bash(git log *)",
       "Bash(git show *)",
-      "Bash(git branch *)"
+      "Bash(git branch *)",
+      "Bash(uv run alembic upgrade head)",
+      "Bash(uv run yyc-transit-ingest *)"
+
     ],
     "ask": [
       "Bash(uv add *)",
@@ -60,6 +63,20 @@
           }
         ]
       }
+    ],
+    "Stop": [
+      { 
+        "hooks": [
+          { 
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/fast-tests.sh",
+             "timeout": 120,
+              "statusMessage": "fast tests"
+          }
+        ]
+      }
     ]
   }
+  
+
 }
