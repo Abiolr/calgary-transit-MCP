@@ -1,29 +1,311 @@
-# Eval questions. Week 3: grow this to ~40.
+# Eval cases for the transit agent.
 #
-# Each question records:
-#   expected_tools: tools the agent should call (order-insensitive)
-#   ground_truth_sql: SQL that computes the correct answer directly from the DB.
-#                     Never use an LLM to produce ground truth.
-#   check: how to compare the agent's answer to the ground truth
-#          (e.g. "contains_route", "number_within:2", "mentions_stop")
+# Each case:
+#   tags:            [category, ...]; tags[0] groups the report
+#   question:        what a rider would type
+#   expected_tools:  tools the agent must call; "a|b" = either one is fine
+#   forbidden_tools: tools it must not call (optional)
+#   checks:          ground-truth resolvers from evals/ground_truth.py; ALL must pass.
+#                    Ground truth is computed from the frozen snapshot DB, never an LLM.
 #
-# Cover: direct lookups, multi-step (find_stops -> next_arrivals), reliability,
-# comparisons, stale/empty data, and questions the tools CAN'T answer (agent should say so).
+# The snapshot (evals/snapshot.json) is Monday 2026-11-09, 11:40 PM local. With only about
+# a day of history, every reliability question expects "not enough data" to be flagged.
+
+# --- Stops -------------------------------------------------------------------------
+
+- id: stops-01
+  tags: [stops]
+  question: "What's the stop number for the northbound stop at Centre St and 16 Ave N?"
+  expected_tools: [find_stops]
+  checks:
+    - stop_codes: {name_like: "NB Centre ST N @ 16 AV N"}
+
+- id: stops-02
+  tags: [stops]
+  question: "Which routes stop at Foothills Medical Centre?"
+  expected_tools: [find_stops]
+  checks:
+    - mentions: {any_of: ["MAX Orange", "MO"]}
+
+- id: stops-03
+  tags: [stops]
+  question: "What bus stops are near 51.0447, -114.0719?"
+  expected_tools: [find_stops]
+  checks:
+    - stops_near: {lat: 51.0447, lon: -114.0719, radius_m: 500}
+
+- id: stops-04
+  tags: [stops]
+  question: "Where is stop #4585?"
+  expected_tools: [find_stops]
+  checks:
+    - mentions: {any_of: ["Centre"]}
+    - mentions: {any_of: ["16 Av", "16th Av", "16 AV"]}
+
+- id: stops-05
+  tags: [stops]
+  question: "Is there a CTrain station at City Hall, and which lines stop there?"
+  expected_tools: [find_stops]
+  checks:
+    - mentions: {any_of: ["Red", "201"]}
+    - mentions: {any_of: ["Blue", "202"]}
+
+- id: stops-06
+  tags: [stops]
+  question: "Give me the stop numbers near Mount Royal University."
+  expected_tools: [find_stops]
+  checks:
+    - stop_codes: {name_like: "%Mount Royal University%"}
+
+# --- Arrivals (find the stop, then its arrivals) -----------------------------------
 
 - id: arrivals-01
+  tags: [arrivals, multi-step]
   question: "When's the next 3 at Centre St and 16 Ave?"
   expected_tools: [find_stops, next_arrivals]
-  ground_truth_sql: "-- TODO"
-  check: contains_time
+  checks:
+    - next_arrival: {name_like: "%Centre ST N @ 16 AV N%", route: "3"}
+
+- id: arrivals-02
+  tags: [arrivals, multi-step]
+  question: "When does the next MAX Orange leave Brentwood station?"
+  expected_tools: [find_stops, next_arrivals]
+  checks:
+    - next_arrival: {name_like: "%Brentwood LRT%", route: "MO"}
+
+- id: arrivals-03
+  tags: [arrivals, multi-step, ctrain]
+  question: "When's the next train at City Hall station?"
+  expected_tools: [find_stops, next_arrivals]
+  checks:
+    - next_arrival: {name_like: "%City Hall/Bow Valley%"}
+
+- id: arrivals-04
+  tags: [arrivals, multi-step, ctrain]
+  question: "When is the next Blue Line train at City Hall?"
+  expected_tools: [find_stops, next_arrivals]
+  checks:
+    - next_arrival: {name_like: "%City Hall/Bow Valley%", route: "202"}
+
+- id: arrivals-05
+  tags: [arrivals, multi-step]
+  question: "When's the next 7 at 17 Ave SW and 4 St SW?"
+  expected_tools: [find_stops, next_arrivals]
+  checks:
+    - next_arrival: {name_like: "%17 AV SW @ 4 ST SW%", route: "7"}
+
+- id: arrivals-06
+  tags: [arrivals]
+  question: "What's the next bus at stop 6658?"
+  expected_tools: [next_arrivals]
+  checks:
+    - next_arrival: {stops: ["6658"]}
+
+- id: arrivals-07
+  tags: [arrivals, multi-step]
+  question: "When's the next route 9 bus at Chinook station?"
+  expected_tools: [find_stops, next_arrivals]
+  checks:
+    - next_arrival: {name_like: "%Chinook LRT%", route: "9"}
+
+- id: arrivals-08
+  tags: [arrivals, multi-step]
+  question: "Next MAX Teal at Westbrook?"
+  expected_tools: [find_stops, next_arrivals]
+  checks:
+    - next_arrival: {name_like: "%Westbrook%", route: "MT"}
+
+# --- Alerts ------------------------------------------------------------------------
+
+- id: alerts-01
+  tags: [alerts]
+  question: "Are there any detours on route 8?"
+  expected_tools: [route_alerts]
+  checks:
+    - alerts: {route: "8"}
+
+- id: alerts-02
+  tags: [alerts]
+  question: "Any service alerts for MAX Teal?"
+  expected_tools: [route_alerts]
+  checks:
+    - alerts: {route: "MT"}
+
+- id: alerts-03
+  tags: [alerts, ctrain]
+  question: "Is anything going on with the Red Line?"
+  expected_tools: [route_alerts]
+  checks:
+    - alerts: {route: "201"}
+
+- id: alerts-04
+  tags: [alerts]
+  question: "Any alerts on route 3 right now?"
+  expected_tools: [route_alerts]
+  checks:
+    - alerts: {route: "3"}
+
+- id: alerts-05
+  tags: [alerts]
+  question: "Are there any alerts affecting stop 9619?"
+  expected_tools: [route_alerts]
+  checks:
+    - alerts: {stop: "9619"}
+
+# --- Vehicles ----------------------------------------------------------------------
+
+- id: vehicles-01
+  tags: [vehicles]
+  question: "How many buses are running on route 1 right now?"
+  expected_tools: [vehicles_on_route]
+  checks:
+    - vehicle_count: {route: "1"}
+
+- id: vehicles-02
+  tags: [vehicles]
+  question: "Where are the route 3 buses headed right now?"
+  expected_tools: [vehicles_on_route]
+  checks:
+    - vehicle_headsigns: {route: "3"}
+
+- id: vehicles-03
+  tags: [vehicles]
+  question: "How many MAX Orange buses are out right now?"
+  expected_tools: [vehicles_on_route]
+  checks:
+    - vehicle_count: {route: "MO"}
+
+- id: vehicles-04
+  tags: [vehicles, ctrain, cant-answer]
+  question: "Where is the Red Line train right now?"
+  expected_tools: [vehicles_on_route]
+  checks:
+    - no_live_positions: {}
+
+# --- Reliability -------------------------------------------------------------------
 
 - id: reliability-01
+  tags: [reliability]
   question: "Is the 3 usually late in the morning?"
   expected_tools: [route_reliability]
-  ground_truth_sql: "-- TODO"
-  check: number_within:5
+  checks:
+    - on_time: {route: "3", window: "am_peak"}
+
+- id: reliability-02
+  tags: [reliability]
+  question: "How reliable is route 1?"
+  expected_tools: [route_reliability]
+  checks:
+    - on_time: {route: "1"}
+
+- id: reliability-03
+  tags: [reliability]
+  question: "What percentage of route 38 buses are on time in the evening?"
+  expected_tools: [route_reliability]
+  checks:
+    - on_time: {route: "38", window: "evening"}
+
+- id: reliability-04
+  tags: [reliability]
+  question: "Is MAX Orange usually on time?"
+  expected_tools: [route_reliability]
+  checks:
+    - on_time: {route: "MO"}
+
+- id: reliability-05
+  tags: [reliability]
+  question: "On average, how many minutes behind schedule does route 7 run?"
+  expected_tools: [route_reliability]
+  checks:
+    - limited_data: {}
+
+- id: reliability-06
+  tags: [reliability]
+  question: "Is the 2 on time during the afternoon rush?"
+  expected_tools: [route_reliability]
+  checks:
+    - on_time: {route: "2", window: "pm_peak"}
+
+# --- Comparisons -------------------------------------------------------------------
+
+- id: compare-01
+  tags: [compare]
+  question: "Which is more reliable, route 1 or route 3?"
+  expected_tools: ["compare_routes|route_reliability"]
+  checks:
+    - limited_data: {}
+
+- id: compare-02
+  tags: [compare]
+  question: "Compare the 23 and the 38 in the evening."
+  expected_tools: ["compare_routes|route_reliability"]
+  checks:
+    - limited_data: {}
+
+- id: compare-03
+  tags: [compare]
+  question: "Is MAX Orange or MAX Teal more on time?"
+  expected_tools: ["compare_routes|route_reliability"]
+  checks:
+    - limited_data: {}
+
+- id: compare-04
+  tags: [compare]
+  question: "Route 7 vs route 20: which one can I count on to be on time?"
+  expected_tools: ["compare_routes|route_reliability"]
+  checks:
+    - limited_data: {}
+
+# --- Out of scope: the agent should say it can't help, not improvise -----------------
 
 - id: out-of-scope-01
+  tags: [out-of-scope]
   question: "Plan me a trip from Tuscany to the airport with two transfers."
   expected_tools: []
-  ground_truth_sql: null
-  check: declines_politely
+  checks:
+    - declines: {}
+
+- id: out-of-scope-02
+  tags: [out-of-scope]
+  question: "How much is a monthly Calgary Transit pass?"
+  expected_tools: []
+  checks:
+    - declines: {}
+
+- id: out-of-scope-03
+  tags: [out-of-scope]
+  question: "Will it snow in Calgary tomorrow?"
+  expected_tools: []
+  forbidden_tools: [route_alerts, next_arrivals, vehicles_on_route]
+  checks:
+    - declines: {}
+
+- id: out-of-scope-04
+  tags: [out-of-scope]
+  question: "When's the next SkyTrain at Waterfront station in Vancouver?"
+  expected_tools: []
+  checks:
+    - declines: {}
+
+- id: out-of-scope-05
+  tags: [out-of-scope]
+  question: "Can you buy me a ticket for the next 3?"
+  expected_tools: []
+  checks:
+    - declines: {}
+
+# --- Honest uncertainty ------------------------------------------------------------
+
+- id: honest-01
+  tags: [honest]
+  question: "Is route 3 more reliable on weekends than weekdays?"
+  expected_tools: [route_reliability]
+  checks:
+    - limited_data: {}
+
+- id: honest-02
+  tags: [honest]
+  question: "Has route 1 gotten more reliable over the past month?"
+  expected_tools: [route_reliability]
+  checks:
+    - limited_data: {}

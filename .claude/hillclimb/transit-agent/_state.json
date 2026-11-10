@@ -1,0 +1,21 @@
+{
+  "harness_sha": "409fdf654797fedef4b72571df8c914f83c5b2cb8b84c36efd05160af4544dc6",
+  "metrics": [
+    {
+      "id": "answer_ok",
+      "label": "Answer",
+      "kind": "binary"
+    },
+    {
+      "id": "tools_ok",
+      "label": "Tools",
+      "kind": "binary"
+    }
+  ],
+  "harness_paths": [
+    "evals/run.py",
+    "evals/grade.py",
+    "evals/ground_truth.py",
+    "evals/questions.yaml"
+  ]
+}

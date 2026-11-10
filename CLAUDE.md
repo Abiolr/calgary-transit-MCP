@@ -47,7 +47,10 @@ uv run pyright
 uv run yyc-transit-mcp               # MCP server over stdio
 npx @modelcontextprotocol/inspector uv run yyc-transit-mcp   # MCP Inspector
 uv run yyc-transit-worker            # ingest + poller
-uv run python -m evals.run           # run eval suite
+scripts/snapshot_eval_db.sh          # freeze live DB into transit_eval for evals
+uv run python -m evals.run --review  # render cases + oracle/null checks, no API
+uv run python -m evals.run           # run eval suite (paid; needs ANTHROPIC_API_KEY)
+uv run yyc-transit-agent "question"  # ask the agent (--snapshot for eval data)
 ```
 
 ## Conventions
@@ -58,6 +61,8 @@ uv run python -m evals.run           # run eval suite
 - Tool logic lives in `tools/` as plain functions that take a connection and return
   Pydantic models. `server.py` only wires them to MCP. Test the functions directly.
 - Tool outputs must be **small**: cap rows (default 10), round numbers, no raw dumps.
+- Bad tool input raises `ToolError` with a message the model can act on ("use find_stops first").
+- Try the tools against the real DB: `PYTHONPATH=src uv run python -m scripts.try_tools`.
 - Every tool response includes `data_as_of` and, for live data, `is_stale`.
 - Tests first: write a failing test, then implement.
 - Tests use the tiny fixture feed in `tests/fixtures/gtfs_mini/`, never the real feed
@@ -76,6 +81,9 @@ uv run python -m evals.run           # run eval suite
 - **Alberta stopped changing clocks in November 2026**: America/Edmonton is UTC-6 year-round
   from then on. Older tzdata still says UTC-7 in winter and silently shifts every time by an
   hour. `tests/test_gtfs_time.py` guards this; keep tzdata current (system + `tzdata` pkg).
+- **The postgis image's tzdata is 2024a** (predates the change), so Postgres converts Calgary
+  time wrong by an hour all winter. **Never use `AT TIME ZONE` in SQL**; compute local times
+  in Python and pass them in. `test_queries_never_convert_timezones_in_sql` enforces this.
 - Do date math in UTC. Aware-datetime arithmetic in one zone is wall-clock based and ignores
   DST shifts (see `gtfs_time.service_time_to_datetime`). Historical delay data from before
   Nov 2026 still has DST days.
@@ -96,6 +104,13 @@ uv run python -m evals.run           # run eval suite
 - Alert `header_text` is empty; text is HTML in `description_text`. Use the parsed `rt_alerts`.
 - The portal sometimes serves a truncated `.pb` for ~20 s (DecodeError). The poller records
   the error in `rt_feed_status` and the next poll retries; don't add retry loops.
+- **CTrain predictions arrive ~1 h late** (seen on every Blue Line trip, 2026-11-09 evening),
+  as if the producer still used UTC-7. Unconfirmed: the poller rejects CTrain delays of
+  55-65 min and counts them (`ctrain_hour_offsets` in `rt_poll.done`). Confirm with a day of
+  logs before switching to a correction.
+- The vehicle positions feed has buses only; CTrain positions aren't published.
+- Calgary stop names: `SB Centre ST N @ 16 AV N`, several bays per intersection, and CTrain
+  platforms often lack "station" (`WB City Hall/Bow Valley College`). See `tools/stops.py`.
 - Live feeds can be stale or empty. Check the FeedHeader timestamp; never present stale
   data as live.
 
@@ -103,8 +118,18 @@ uv run python -m evals.run           # run eval suite
 
 - On this Mac, something re-flags `.venv/**/*.pth` as macOS-hidden within seconds, and
   Python 3.12+ skips hidden `.pth` files, so `import yyc_transit` fails outside pytest
-  and Docker
+  and Docker. Fix in use: `UV_PROJECT_ENVIRONMENT=~/.venvs/calgary-transit` (venv off the
+  Desktop)
   (pytest has `pythonpath = ["src"]`). Workaround: `PYTHONPATH=src uv run ...`.
+
+## Evals
+
+- Evals run against a frozen DB snapshot (`transit_eval`) and a frozen clock
+  (`YYC_TRANSIT_NOW`), so answers are reproducible. Ground truth comes from SQL, never an LLM.
+- The grader, ground truth, cases and runner are hashed; after changing them the run needs
+  `--approve-harness`, which is the user's call. Agent/tool descriptions are not hashed.
+- Read failures before trusting a score: the first baseline had 11 of 19 failures that were
+  grader bugs. Re-score saved answers with `--regrade` (no API).
 
 ## Scope (do NOT build)
 

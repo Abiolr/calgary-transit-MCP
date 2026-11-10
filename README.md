@@ -9,12 +9,16 @@ An [MCP](https://modelcontextprotocol.io) server that lets AI assistants answer
 
 | Tool | Description |
 |---|---|
-| `find_stops` | Stops near a location or matching a name |
-| `next_arrivals` | Next arrivals at a stop, with live delays |
-| `route_alerts` | Active service alerts for a route or stop |
-| `vehicles_on_route` | Live vehicle positions on a route |
-| `route_reliability` | Historical on-time % for a route and time window |
+| `find_stops` | Stops by name ("Centre St and 16 Ave"), stop number ("#4585") or location, with the routes serving each |
+| `next_arrivals` | Next arrivals at a stop in the next 3 h: live, scheduled or cancelled |
+| `route_alerts` | Active detours, closures and delays for a route or stop |
+| `vehicles_on_route` | Live bus positions on a route, with headsign and delay |
+| `route_reliability` | Historical on-time % (1 min early to 5 min late), median and p90 delay, by time of day |
 | `compare_routes` | Reliability for two routes side by side |
+
+Routes can be named the way riders say them: "3", "route 3", "MAX Teal", "Red Line".
+Every response carries `meta.data_as_of`, `meta.is_stale` and the licence attribution; live
+predictions are withheld when the feed is stale. Times are Calgary local time.
 
 ## Quick start
 

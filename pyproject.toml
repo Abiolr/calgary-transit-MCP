@@ -30,6 +30,9 @@ dev = [
     "testcontainers[postgres]>=4.7",
     "ruff>=0.5",
     "pyright>=1.1.370",
+    "pyyaml>=6.0.3",
+    "types-pyyaml>=6.0.12.20261103",
+    "anthropic>=0.40",
 ]
 
 [project.scripts]
