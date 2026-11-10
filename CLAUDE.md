@@ -58,6 +58,8 @@ uv run python -m evals.run           # run eval suite
 - Tool logic lives in `tools/` as plain functions that take a connection and return
   Pydantic models. `server.py` only wires them to MCP. Test the functions directly.
 - Tool outputs must be **small**: cap rows (default 10), round numbers, no raw dumps.
+- Bad tool input raises `ToolError` with a message the model can act on ("use find_stops first").
+- Try the tools against the real DB: `PYTHONPATH=src uv run python -m scripts.try_tools`.
 - Every tool response includes `data_as_of` and, for live data, `is_stale`.
 - Tests first: write a failing test, then implement.
 - Tests use the tiny fixture feed in `tests/fixtures/gtfs_mini/`, never the real feed
@@ -76,6 +78,9 @@ uv run python -m evals.run           # run eval suite
 - **Alberta stopped changing clocks in November 2026**: America/Edmonton is UTC-6 year-round
   from then on. Older tzdata still says UTC-7 in winter and silently shifts every time by an
   hour. `tests/test_gtfs_time.py` guards this; keep tzdata current (system + `tzdata` pkg).
+- **The postgis image's tzdata is 2024a** (predates the change), so Postgres converts Calgary
+  time wrong by an hour all winter. **Never use `AT TIME ZONE` in SQL**; compute local times
+  in Python and pass them in. `test_queries_never_convert_timezones_in_sql` enforces this.
 - Do date math in UTC. Aware-datetime arithmetic in one zone is wall-clock based and ignores
   DST shifts (see `gtfs_time.service_time_to_datetime`). Historical delay data from before
   Nov 2026 still has DST days.
@@ -96,6 +101,9 @@ uv run python -m evals.run           # run eval suite
 - Alert `header_text` is empty; text is HTML in `description_text`. Use the parsed `rt_alerts`.
 - The portal sometimes serves a truncated `.pb` for ~20 s (DecodeError). The poller records
   the error in `rt_feed_status` and the next poll retries; don't add retry loops.
+- The vehicle positions feed has buses only; CTrain positions aren't published.
+- Calgary stop names: `SB Centre ST N @ 16 AV N`, several bays per intersection, and CTrain
+  platforms often lack "station" (`WB City Hall/Bow Valley College`). See `tools/stops.py`.
 - Live feeds can be stale or empty. Check the FeedHeader timestamp; never present stale
   data as live.
 

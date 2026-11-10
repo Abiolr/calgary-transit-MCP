@@ -2,6 +2,7 @@
 
 Tool docstrings are what the LLM reads to decide which tool to call.
 Treat them as product copy: precise, short, and tuned against the eval suite.
+ToolError raised in tools/ reaches the model as an error message it can act on.
 """
 
 import argparse
@@ -14,18 +15,30 @@ from yyc_transit import ATTRIBUTION
 from yyc_transit.db.pool import get_pool
 from yyc_transit.gtfs_time import CALGARY_TZ
 from yyc_transit.log import configure_logging
-from yyc_transit.models import Alert, Arrival, Reliability, Stop, Vehicle
-from yyc_transit.tools import alerts, arrivals, reliability, stops
+from yyc_transit.models import (
+    AlertsResult,
+    ArrivalsResult,
+    ComparisonResult,
+    ReliabilityResult,
+    StopsResult,
+    VehiclesResult,
+)
+from yyc_transit.tools import alerts, arrivals, reliability, stops, vehicles
 from yyc_transit.tools.reliability import Window
 
 mcp = MCPServer(
     "yyc-transit",
     instructions=(
         "Calgary Transit schedules, live arrivals, alerts and historical reliability. "
-        f"{ATTRIBUTION}"
+        "Times are Calgary local time. If meta.is_stale is true, tell the user the live "
+        f"data may be out of date. {ATTRIBUTION}"
     ),
 )
 READ_ONLY = ToolAnnotations(read_only_hint=True, open_world_hint=False)
+
+
+def _now() -> datetime:
+    return datetime.now(CALGARY_TZ)
 
 
 @mcp.tool(annotations=READ_ONLY)
@@ -35,60 +48,70 @@ def find_stops(
     name: str | None = None,
     radius_m: int = 500,
     limit: int = 10,
-) -> list[Stop]:
-    """Find Calgary Transit bus stops and CTrain platforms near a coordinate or by name.
+) -> StopsResult:
+    """Find Calgary Transit bus stops and CTrain stations near a coordinate, by name, or by
+    the stop number posted at the stop.
 
-    Use this first to get a stop_id when the user mentions a place, address or stop name.
+    Use this first to get a stop_id when the user mentions a place, intersection or stop.
+    name examples: "Centre St and 16 Ave", "City Hall station", "#4585".
+    An intersection usually has one stop per direction (NB/SB/EB/WB); each lists its routes.
     """
     with get_pool().connection() as conn:
         return stops.find_stops(conn, lat=lat, lon=lon, name=name, radius_m=radius_m, limit=limit)
 
 
 @mcp.tool(annotations=READ_ONLY)
-def next_arrivals(stop_id: str, route: str | None = None, limit: int = 5) -> list[Arrival]:
-    """Upcoming arrivals at a stop, including live delays when available.
+def next_arrivals(stop_id: str, route: str | None = None, limit: int = 5) -> ArrivalsResult:
+    """Upcoming arrivals at a stop in the next 3 hours, with live delays when available.
 
-    Requires a stop_id from find_stops. Optionally filter by route number (e.g. "3").
+    Requires a stop_id from find_stops (or the posted stop number). Optionally filter by
+    route, e.g. "3" or "Red Line". status is live, scheduled (no live data) or cancelled.
     """
     with get_pool().connection() as conn:
-        return arrivals.next_arrivals(
-            conn, stop_id=stop_id, route=route, now=datetime.now(CALGARY_TZ), limit=limit
-        )
+        return arrivals.next_arrivals(conn, stop_id=stop_id, route=route, now=_now(), limit=limit)
 
 
 @mcp.tool(annotations=READ_ONLY)
-def route_alerts(route: str | None = None, stop_id: str | None = None) -> list[Alert]:
-    """Active Calgary Transit service alerts (detours, cancellations) for a route or stop."""
+def route_alerts(route: str | None = None, stop_id: str | None = None) -> AlertsResult:
+    """Active Calgary Transit service alerts (detours, closures, delays) for a route or stop.
+
+    With no arguments, returns all active alerts.
+    """
     with get_pool().connection() as conn:
-        return alerts.route_alerts(conn, route=route, stop_id=stop_id)
+        return alerts.route_alerts(conn, route=route, stop_id=stop_id, now=_now())
 
 
 @mcp.tool(annotations=READ_ONLY)
-def vehicles_on_route(route: str) -> list[Vehicle]:
-    """Live positions of buses or trains currently running on a route."""
+def vehicles_on_route(route: str) -> VehiclesResult:
+    """Live positions of buses or trains currently running on a route, with each one's
+    headsign and current delay. route: number or name, e.g. "3", "MAX Teal", "Blue Line".
+    """
     with get_pool().connection() as conn:
-        return alerts.vehicles_on_route(conn, route=route)
+        return vehicles.vehicles_on_route(conn, route=route, now=_now())
 
 
 @mcp.tool(annotations=READ_ONLY)
-def route_reliability(route: str, window: Window = "all_day", days: int = 21) -> Reliability:
+def route_reliability(route: str, window: Window = "all_day", days: int = 21) -> ReliabilityResult:
     """Historical on-time performance for a route, from recorded live data.
 
     Use for questions like "is the 3 usually late in the morning?".
-    window: am_peak (6-9), midday (9-15), pm_peak (15-18), evening (18+), all_day.
+    window: am_peak (6-9), midday (9-15), pm_peak (15-18), evening (18-24), all_day.
+    On time = 1 min early to 5 min late. If enough_data is false, say the history is too short.
     """
     with get_pool().connection() as conn:
-        return reliability.route_reliability(conn, route=route, window=window, days=days)
+        return reliability.route_reliability(
+            conn, route=route, window=window, days=days, now=_now()
+        )
 
 
 @mcp.tool(annotations=READ_ONLY)
 def compare_routes(
     route_a: str, route_b: str, window: Window = "all_day", days: int = 21
-) -> list[Reliability]:
+) -> ComparisonResult:
     """Compare historical on-time performance of two routes side by side."""
     with get_pool().connection() as conn:
         return reliability.compare_routes(
-            conn, route_a=route_a, route_b=route_b, window=window, days=days
+            conn, route_a=route_a, route_b=route_b, window=window, days=days, now=_now()
         )
 
 

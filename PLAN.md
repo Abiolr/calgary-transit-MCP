@@ -26,7 +26,7 @@ Start every session with plan mode, end it with tests passing and a commit.
 - [x] **Poller + delay history.** Every 30s: update live state; for each stop a trip
       has passed, upsert ONE row (trip, stop, service_date, scheduled, observed, delay).
       Log unmatched trip_ids. Detect stale feeds.
-- [ ] **Tools, one per session:** `find_stops` → `next_arrivals` → `route_alerts` →
+- [x] **Tools, one per session:** `find_stops` → `next_arrivals` → `route_alerts` →
       `vehicles_on_route` → `route_reliability` → `compare_routes`.
       Each: failing test → implementation → check in MCP Inspector.
 - [ ] **Deploy worker early.** Delay history only accumulates while the worker runs.

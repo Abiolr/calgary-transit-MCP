@@ -52,3 +52,16 @@ def test_spatial_index_on_geography_expression(db_conn: psycopg.Connection) -> N
     ).fetchone() or (None,)
     assert indexdef is not None
     assert "gist" in indexdef and "geography" in indexdef
+
+
+def test_queries_never_convert_timezones_in_sql() -> None:
+    # The postgis image's tzdata (2024a) predates Alberta's permanent UTC-6, so Postgres
+    # gets Calgary local time wrong by an hour all winter. Do timezone math in Python.
+    from yyc_transit.db import queries
+
+    offenders = [
+        name
+        for name, value in vars(queries).items()
+        if isinstance(value, str) and "AT TIME ZONE" in value.upper()
+    ]
+    assert offenders == []

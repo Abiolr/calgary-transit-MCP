@@ -194,3 +194,10 @@ def test_one_failing_feed_does_not_block_the_others(db_conn: psycopg.Connection)
     assert db_conn.execute("SELECT count(*) FROM rt_stop_predictions").fetchone() == (3,)
     status = db_conn.execute("SELECT error FROM rt_feed_status WHERE feed = 'alerts'").fetchone()
     assert status is not None and "City portal down" in status[0]
+
+
+def test_history_records_scheduled_time_of_day(db_conn: psycopg.Connection) -> None:
+    poll_once(db_conn, _fetcher(_standard_feeds(NOW - timedelta(seconds=10))), SETTINGS, NOW)
+    assert db_conn.execute("SELECT scheduled_s FROM stop_delays").fetchone() == (
+        7 * 3600 + 30 * 60,
+    )

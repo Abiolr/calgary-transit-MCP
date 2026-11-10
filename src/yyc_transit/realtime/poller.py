@@ -75,7 +75,7 @@ def _apply_trip_updates(conn: Connection, feed: pb.FeedMessage, counts: Counter[
     unmatched: list[str] = []
     trip_rows: list[tuple[str, str | None, date | None, str]] = []
     prediction_rows: list[tuple[str, int, str, str, date, datetime, int]] = []
-    history_rows: list[tuple[date, str, int, str, str, datetime, datetime, int]] = []
+    history_rows: list[tuple[date, str, int, str, str, datetime, datetime, int, int]] = []
 
     for trip in observed:
         static = static_trips.get(trip.trip_id)
@@ -119,6 +119,7 @@ def _apply_trip_updates(conn: Connection, feed: pb.FeedMessage, counts: Counter[
                         service_time_to_datetime(resolved.service_date, scheduled_s),
                         resolved.predicted_at,
                         resolved.delay_s,
+                        scheduled_s,
                     )
                 )
         trip_rows.append((trip.trip_id, route_id, trip_service_date, trip.relationship))

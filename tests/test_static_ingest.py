@@ -11,7 +11,7 @@ pytestmark = pytest.mark.db
 EXPECTED_COUNTS = {
     "agency": 1,
     "routes": 2,
-    "stops": 4,
+    "stops": 7,
     "trips": 4,
     "stop_times": 8,
     "calendar": 2,
@@ -97,7 +97,7 @@ def test_new_feed_replaces_old_one(
         assert new_id != loaded_mini
         assert _count(db_conn, "trips") == 3
         assert _count(db_conn, "stop_times") == 6
-        assert _count(db_conn, "stops") == 4
+        assert _count(db_conn, "stops") == 7
     finally:
         # Reload the mini feed so later modules see the shared fixture state.
         load_feed(db_conn, gtfs_mini_dir)

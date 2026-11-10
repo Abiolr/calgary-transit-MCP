@@ -117,21 +117,158 @@ UPSERT_FEED_STATUS = """
 
 UPSERT_STOP_DELAY = """
     INSERT INTO stop_delays (service_date, trip_id, stop_sequence, route_id, stop_id,
-                             scheduled_at, observed_at, delay_s)
-    VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                             scheduled_at, observed_at, delay_s, scheduled_s)
+    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
     ON CONFLICT (service_date, trip_id, stop_sequence) DO UPDATE SET
         observed_at = EXCLUDED.observed_at,
         delay_s     = EXCLUDED.delay_s,
         updated_at  = now()
 """
 
-# Example shape, once the stops table exists:
-# FIND_STOPS_NEAR = """
-#     SELECT stop_id, stop_name, ST_Y(geom) AS lat, ST_X(geom) AS lon,
-#            ST_Distance(geom::geography, ST_MakePoint(%(lon)s, %(lat)s)::geography)::int
-#              AS distance_m
-#     FROM stops
-#     WHERE ST_DWithin(geom::geography, ST_MakePoint(%(lon)s, %(lat)s)::geography, %(radius_m)s)
-#     ORDER BY distance_m
-#     LIMIT %(limit)s
-# """
+# --- Tools: shared -------------------------------------------------------------------
+
+STATIC_FEED_LOADED_AT = """
+    SELECT loaded_at FROM feed_versions ORDER BY id DESC LIMIT 1
+"""
+
+FEED_HEADER_TS = """
+    SELECT header_ts FROM rt_feed_status WHERE feed = %(feed)s
+"""
+
+ALL_ROUTES = """
+    SELECT route_id, route_short_name, route_long_name FROM routes
+"""
+
+STOP_BY_ID_OR_CODE = """
+    SELECT stop_id, stop_name FROM stops
+    WHERE stop_id = %(stop)s OR stop_code = %(stop)s
+    ORDER BY stop_id = %(stop)s DESC
+    LIMIT 1
+"""
+
+# --- find_stops ----------------------------------------------------------------------
+
+# Optional name filter: every pattern must match (patterns are Postgres regexes built by
+# tools.stops.stop_name_patterns, never user text spliced into SQL).
+FIND_STOPS_NEAR = """
+    SELECT stop_id, stop_code, stop_name, ST_Y(geom), ST_X(geom),
+           round(ST_Distance(geom::geography,
+                             ST_SetSRID(ST_MakePoint(%(lon)s, %(lat)s), 4326)::geography))::int
+             AS distance_m
+    FROM stops
+    WHERE ST_DWithin(geom::geography,
+                     ST_SetSRID(ST_MakePoint(%(lon)s, %(lat)s), 4326)::geography, %(radius_m)s)
+      AND (%(patterns)s::text[] IS NULL OR stop_name ~* ALL(%(patterns)s::text[]))
+    ORDER BY distance_m, stop_code
+    LIMIT %(limit)s
+"""
+
+# Names with the query's words in the same order first ("Centre ST @ 16 AV" before
+# "Centre AV @ 16 ST"), then shortest names, then stop code.
+FIND_STOPS_BY_NAME = """
+    SELECT stop_id, stop_code, stop_name, ST_Y(geom), ST_X(geom), NULL::int
+    FROM stops
+    WHERE stop_name ~* ALL(%(patterns)s::text[])
+    ORDER BY stop_name ~* %(ordered)s DESC, length(stop_name), stop_code
+    LIMIT %(limit)s
+"""
+
+FIND_STOP_BY_CODE = """
+    SELECT stop_id, stop_code, stop_name, ST_Y(geom), ST_X(geom), NULL::int
+    FROM stops WHERE stop_code = %(code)s OR stop_id = %(code)s
+    LIMIT %(limit)s
+"""
+
+ROUTES_AT_STOPS = """
+    SELECT DISTINCT st.stop_id, r.route_short_name
+    FROM stop_times st
+    JOIN trips t ON t.trip_id = st.trip_id
+    JOIN routes r ON r.route_id = t.route_id
+    WHERE st.stop_id = ANY(%(stop_ids)s)
+"""
+
+# --- next_arrivals -------------------------------------------------------------------
+
+# Scheduled departures at one stop for two candidate service dates (yesterday's covers
+# after-midnight trips). day_start is the service day's "noon minus 12 h", computed in
+# Python: no timezone conversion in SQL, the Postgres image's tzdata is outdated (CLAUDE.md).
+NEXT_ARRIVALS = """
+    WITH service(service_date, day_start, service_ids) AS (
+        VALUES (%(day1)s::date, %(day1_start)s::timestamptz, %(services1)s::text[]),
+               (%(day2)s::date, %(day2_start)s::timestamptz, %(services2)s::text[])
+    ),
+    scheduled AS (
+        SELECT st.trip_id, st.stop_sequence, s.service_date, t.route_id,
+               r.route_short_name, t.trip_headsign,
+               s.day_start
+                 + make_interval(secs => coalesce(st.departure_s, st.arrival_s)) AS scheduled_at
+        FROM service s
+        JOIN stop_times st ON st.stop_id = %(stop_id)s
+        JOIN trips t ON t.trip_id = st.trip_id AND t.service_id = ANY(s.service_ids)
+        JOIN routes r ON r.route_id = t.route_id
+        WHERE coalesce(st.departure_s, st.arrival_s) IS NOT NULL
+    )
+    SELECT sc.route_short_name, sc.trip_headsign, sc.scheduled_at,
+           p.predicted_at, p.delay_s, rt.relationship
+    FROM scheduled sc
+    LEFT JOIN rt_stop_predictions p
+           ON %(use_live)s AND p.trip_id = sc.trip_id AND p.stop_sequence = sc.stop_sequence
+          AND p.service_date = sc.service_date
+    LEFT JOIN rt_trips rt
+           ON %(use_live)s AND rt.trip_id = sc.trip_id
+          AND (rt.service_date = sc.service_date OR rt.service_date IS NULL)
+    WHERE (%(route_id)s::text IS NULL OR sc.route_id = %(route_id)s)
+      AND coalesce(p.predicted_at, sc.scheduled_at) BETWEEN %(window_start)s AND %(window_end)s
+    ORDER BY coalesce(p.predicted_at, sc.scheduled_at)
+    LIMIT %(limit)s
+"""
+
+# --- route_alerts --------------------------------------------------------------------
+
+ACTIVE_ALERTS = """
+    SELECT a.header, a.effect, a.description, a.active_end,
+           coalesce((SELECT array_agg(DISTINCT r.route_short_name ORDER BY r.route_short_name)
+                     FROM routes r WHERE r.route_id = ANY(a.route_ids)), '{}') AS routes
+    FROM rt_alerts a
+    WHERE (a.active_start IS NULL OR a.active_start <= %(now)s)
+      AND (a.active_end IS NULL OR a.active_end >= %(now)s)
+      AND (%(route_id)s::text IS NULL OR a.route_ids && ARRAY[%(route_id)s::text])
+      AND (%(stop_id)s::text IS NULL OR a.stop_ids && ARRAY[%(stop_id)s::text])
+    ORDER BY a.active_start DESC NULLS LAST, a.alert_id
+    LIMIT %(limit)s
+"""
+
+# --- vehicles_on_route ---------------------------------------------------------------
+
+# delay_s: the vehicle's trip's next upcoming prediction (PK prefix on trip_id).
+VEHICLES_ON_ROUTE = """
+    SELECT v.vehicle_id, t.trip_headsign, v.lat, v.lon, v.observed_at,
+           (SELECT p.delay_s FROM rt_stop_predictions p
+            WHERE p.trip_id = v.trip_id AND p.predicted_at >= %(now)s
+            ORDER BY p.predicted_at LIMIT 1) AS delay_s,
+           count(*) OVER () AS total
+    FROM rt_vehicles v
+    LEFT JOIN trips t ON t.trip_id = v.trip_id
+    WHERE v.route_id = %(route_id)s
+    ORDER BY t.trip_headsign NULLS LAST, v.vehicle_id
+    LIMIT %(limit)s
+"""
+
+# --- route_reliability ---------------------------------------------------------------
+
+# Window = scheduled GTFS time of day (seconds since service-day start), so no timezone
+# math in SQL. Uses stop_delays_route_date_idx.
+ROUTE_RELIABILITY = """
+    SELECT count(*),
+           count(DISTINCT service_date),
+           avg(CASE WHEN delay_s BETWEEN -%(early_s)s AND %(late_s)s THEN 1.0 ELSE 0.0 END),
+           percentile_cont(0.5) WITHIN GROUP (ORDER BY delay_s),
+           percentile_cont(0.9) WITHIN GROUP (ORDER BY delay_s),
+           max(observed_at)
+    FROM stop_delays
+    WHERE route_id = %(route_id)s
+      AND service_date > %(today)s::date - %(days)s::int
+      AND service_date <= %(today)s::date
+      AND scheduled_s >= %(hour_from)s * 3600
+      AND scheduled_s < %(hour_to)s * 3600
+"""

@@ -1,5 +1,8 @@
-stop_id,stop_name,stop_lat,stop_lon
-S1,Centre St & 16 Ave N,  51.0675,-114.0620
-S2,Centre St & 8 Ave SE,51.0455,-114.0625
-S3,City Hall Station,51.0466,-114.0573
-S4,Tuscany Station,51.1349,-114.2481
+stop_id,stop_code,stop_name,stop_lat,stop_lon
+S1,4585,SB Centre ST N @ 16 AV N,  51.0675,-114.0620
+S2,5300,SB Centre ST S @ 8 AV SE,51.0455,-114.0625
+S3,5251,City Hall LRT Station (NB Macleod TR @ 7 AV SE),51.0466,-114.0573
+S4,8001,Tuscany LRT Station,51.1349,-114.2481
+S5,6658,NB Centre ST N @ 16 AV N,51.0677,-114.0617
+S6,7700,NB Centre ST N @ 116 AV N,51.1460,-114.0630
+S7,4792,EB Centre AV @ 16 ST E,51.0524,-114.0153
