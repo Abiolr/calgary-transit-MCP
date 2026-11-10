@@ -228,3 +228,27 @@ def test_bus_hour_late_is_kept(db_conn: psycopg.Connection) -> None:
     counts = poll_once(db_conn, _fetcher(feeds), SETTINGS, NOW)
     assert counts["ctrain_hour_offsets"] == 0
     assert db_conn.execute("SELECT delay_s FROM rt_stop_predictions").fetchone() == (3540,)
+
+
+def test_fragmented_trip_does_not_break_the_poll(db_conn: psycopg.Connection) -> None:
+    # The producer can send one trip as two entities (2026-11-10); rt_trips has one row
+    # per trip, so this used to fail the whole poll with a UniqueViolation.
+    feeds = _standard_feeds(NOW - timedelta(seconds=10))
+    feed = trip_updates(NOW, {"T3_AM": [(1, "S1", _local(2026, 11, 10, 7, 33))]})
+    e = feed.entity.add(id="T3_AM")
+    e.trip_update.trip.trip_id = "T3_AM"
+    for seq, stop_id, ts in [
+        (1, "S1", _local(2026, 11, 10, 7, 33)),
+        (2, "S2", _local(2026, 11, 10, 7, 45)),
+    ]:
+        stu = e.trip_update.stop_time_update.add(stop_sequence=seq, stop_id=stop_id)
+        stu.arrival.time = ts
+    feeds["mem://tu"] = feed
+    counts = poll_once(db_conn, _fetcher(feeds), SETTINGS, NOW)
+    assert counts["trips"] == 1
+    assert counts["duplicate_conflicts"] == 0
+    rows = db_conn.execute(
+        "SELECT stop_sequence FROM rt_stop_predictions ORDER BY stop_sequence"
+    ).fetchall()
+    assert rows == [(1,), (2,)]
+    assert db_conn.execute("SELECT count(*) FROM stop_delays").fetchone() == (1,)

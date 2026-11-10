@@ -47,6 +47,7 @@ class TripUpdateObs(BaseModel):
     trip_id: str
     relationship: str  # SCHEDULED, CANCELED, ADDED, ...
     predictions: list[StopPrediction]
+    conflicting_stops: int = 0  # stops dropped because the trip's fragments disagreed
 
 
 class AlertObs(BaseModel):
@@ -118,33 +119,49 @@ def _predicted_time(stu: pb.TripUpdate.StopTimeUpdate) -> datetime | None:
 
 
 def parse_trip_updates(feed: pb.FeedMessage) -> list[TripUpdateObs]:
-    trips: list[TripUpdateObs] = []
+    """One TripUpdateObs per trip, in feed order, predictions sorted by stop_sequence.
+
+    The producer can split one trip into several entities (same entity id and trip_id,
+    overlapping stop ranges; seen from 2026-11-10). Fragments are merged. Where two
+    fragments give the same stop different times, neither is trusted: the stop is dropped
+    and counted in `conflicting_stops`.
+    """
+    relationships: dict[str, str] = {}
+    by_trip: dict[str, dict[int, StopPrediction]] = {}
+    conflicts: dict[str, set[int]] = {}
     for entity in feed.entity:
         if not entity.HasField("trip_update") or not entity.trip_update.trip.trip_id:
             continue
         tu = entity.trip_update
-        predictions = []
+        trip_id = tu.trip.trip_id
+        relationships.setdefault(trip_id, _TRIP_REL.Name(tu.trip.schedule_relationship))
+        predictions = by_trip.setdefault(trip_id, {})
+        conflicted = conflicts.setdefault(trip_id, set())
         for stu in tu.stop_time_update:
             if stu.schedule_relationship in (_STU_REL.SKIPPED, _STU_REL.NO_DATA):
                 continue
             predicted = _predicted_time(stu)
-            if predicted is None:
+            if predicted is None or stu.stop_sequence in conflicted:
                 continue
-            predictions.append(
-                StopPrediction(
-                    stop_sequence=stu.stop_sequence,
-                    stop_id=stu.stop_id or None,
-                    predicted_at=predicted,
-                )
+            seen = predictions.get(stu.stop_sequence)
+            if seen is not None and seen.predicted_at != predicted:
+                del predictions[stu.stop_sequence]
+                conflicted.add(stu.stop_sequence)
+                continue
+            predictions[stu.stop_sequence] = StopPrediction(
+                stop_sequence=stu.stop_sequence,
+                stop_id=stu.stop_id or (seen.stop_id if seen else None),
+                predicted_at=predicted,
             )
-        trips.append(
-            TripUpdateObs(
-                trip_id=tu.trip.trip_id,
-                relationship=_TRIP_REL.Name(tu.trip.schedule_relationship),
-                predictions=predictions,
-            )
+    return [
+        TripUpdateObs(
+            trip_id=trip_id,
+            relationship=relationships[trip_id],
+            predictions=[p for _, p in sorted(predictions.items())],
+            conflicting_stops=len(conflicts[trip_id]),
         )
-    return trips
+        for trip_id, predictions in by_trip.items()
+    ]
 
 
 def resolve_delay(

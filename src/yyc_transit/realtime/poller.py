@@ -85,6 +85,7 @@ def _apply_trip_updates(conn: Connection, feed: pb.FeedMessage, counts: Counter[
     history_rows: list[tuple[date, str, int, str, str, datetime, datetime, int, int]] = []
 
     for trip in observed:
+        counts["duplicate_conflicts"] += trip.conflicting_stops
         static = static_trips.get(trip.trip_id)
         if static is None:
             unmatched.append(trip.trip_id)

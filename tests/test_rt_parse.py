@@ -61,6 +61,39 @@ def test_trip_updates_snapshot() -> None:
     assert first.predicted_at == datetime.fromtimestamp(1794369274, UTC)
 
 
+def _fragmented_feed() -> gtfs_realtime_pb2.FeedMessage:
+    """Since 2026-11-10 the producer splits ~10% of trips into two entities with the SAME
+    entity id and trip_id, whose stop ranges overlap by a stop or two."""
+    feed = gtfs_realtime_pb2.FeedMessage()
+    feed.header.gtfs_realtime_version = "2.0"
+    feed.header.timestamp = 1794340000
+    for stops in (
+        [(1, 1794339600), (2, 1794339700), (3, 1794339800)],
+        [(3, 1794339800), (4, 1794339900), (5, 1794340000)],  # agrees on 3
+        [(5, 1794341500), (6, 1794341600)],  # disagrees on 5 by 25 min
+    ):
+        e = feed.entity.add(id="75670349")
+        e.trip_update.trip.trip_id = "75670349"
+        for seq, ts in stops:
+            stu = e.trip_update.stop_time_update.add(stop_sequence=seq)
+            stu.arrival.time = ts
+    return feed
+
+
+def test_fragmented_trip_merged_into_one() -> None:
+    [trip] = parse_trip_updates(_fragmented_feed())
+    assert trip.trip_id == "75670349"
+    # Stops seen once, or twice with the same time, are kept once, in stop order.
+    assert [p.stop_sequence for p in trip.predictions] == [1, 2, 3, 4, 6]
+
+
+def test_fragment_conflict_dropped_and_counted() -> None:
+    # Which copy is right is unknown, so neither is stored (riders see the schedule).
+    [trip] = parse_trip_updates(_fragmented_feed())
+    assert trip.conflicting_stops == 1
+    assert 5 not in {p.stop_sequence for p in trip.predictions}
+
+
 def test_trip_updates_drop_epoch_times_and_no_data() -> None:
     trips = parse_trip_updates(_load("trip_updates"))
     predictions = [p for t in trips for p in t.predictions]
