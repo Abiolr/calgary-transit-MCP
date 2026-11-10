@@ -201,3 +201,30 @@ def test_history_records_scheduled_time_of_day(db_conn: psycopg.Connection) -> N
     assert db_conn.execute("SELECT scheduled_s FROM stop_delays").fetchone() == (
         7 * 3600 + 30 * 60,
     )
+
+
+def test_ctrain_hour_offset_rejected_and_counted(db_conn: psycopg.Connection) -> None:
+    # Blue Line predictions arrive ~59 min late (suspected outdated tzdata at the producer).
+    # Until confirmed, they're rejected so riders see the schedule, and counted for review.
+    feeds = _standard_feeds(NOW - timedelta(seconds=10))
+    feeds["mem://tu"] = trip_updates(
+        NOW,
+        {
+            "T201_AM": [
+                (1, "S3", _local(2026, 11, 10, 8, 59)),
+                (2, "S4", _local(2026, 11, 10, 9, 23)),
+            ]
+        },
+    )
+    counts = poll_once(db_conn, _fetcher(feeds), SETTINGS, NOW)
+    assert counts["ctrain_hour_offsets"] == 2
+    assert db_conn.execute("SELECT count(*) FROM rt_stop_predictions").fetchone() == (0,)
+
+
+def test_bus_hour_late_is_kept(db_conn: psycopg.Connection) -> None:
+    # The same delay on a bus is plausible (and buses don't show the offset), so keep it.
+    feeds = _standard_feeds(NOW - timedelta(seconds=10))
+    feeds["mem://tu"] = trip_updates(NOW, {"T3_AM": [(2, "S2", _local(2026, 11, 10, 8, 41))]})
+    counts = poll_once(db_conn, _fetcher(feeds), SETTINGS, NOW)
+    assert counts["ctrain_hour_offsets"] == 0
+    assert db_conn.execute("SELECT delay_s FROM rt_stop_predictions").fetchone() == (3540,)

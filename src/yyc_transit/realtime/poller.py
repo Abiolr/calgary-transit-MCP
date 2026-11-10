@@ -36,6 +36,12 @@ Fetch = Callable[[str], pb.FeedMessage]
 HISTORY_LOOKAHEAD = timedelta(seconds=60)
 HISTORY_LOOKBACK = timedelta(minutes=10)
 
+# Since Alberta's permanent UTC-6 (Nov 2026), CTrain predictions arrive ~1 h late, as if
+# the producer still used UTC-7. Unconfirmed, so they're rejected (riders see the schedule)
+# and counted, rather than corrected. Review `ctrain_hour_offsets` in the worker logs.
+LRT_ROUTE_TYPE = 0
+SUSPECT_OFFSET_S = range(55 * 60, 65 * 60 + 1)
+
 
 def _replace(
     conn: Connection, table: str, columns: Sequence[str], rows: Iterable[Sequence[object]]
@@ -52,10 +58,10 @@ def _replace(
     return count
 
 
-def _trip_routes(conn: Connection, trip_ids: list[str]) -> dict[str, tuple[str, str]]:
-    """trip_id -> (route_id, service_id) for trips present in the current static feed."""
+def _trip_routes(conn: Connection, trip_ids: list[str]) -> dict[str, tuple[str, str, int]]:
+    """trip_id -> (route_id, service_id, route_type) for trips in the current static feed."""
     rows = conn.execute(queries.TRIPS_BY_ID, {"trip_ids": trip_ids}).fetchall()
-    return {r[0]: (r[1], r[2]) for r in rows}
+    return {r[0]: (r[1], r[2], r[3]) for r in rows}
 
 
 def _apply_trip_updates(conn: Connection, feed: pb.FeedMessage, counts: Counter[str]) -> None:
@@ -73,6 +79,7 @@ def _apply_trip_updates(conn: Connection, feed: pb.FeedMessage, counts: Counter[
     active = {day: active_service_ids(conn, day) for day in candidate_days}
 
     unmatched: list[str] = []
+    ctrain_samples: list[str] = []
     trip_rows: list[tuple[str, str | None, date | None, str]] = []
     prediction_rows: list[tuple[str, int, str, str, date, datetime, int]] = []
     history_rows: list[tuple[date, str, int, str, str, datetime, datetime, int, int]] = []
@@ -82,7 +89,7 @@ def _apply_trip_updates(conn: Connection, feed: pb.FeedMessage, counts: Counter[
         if static is None:
             unmatched.append(trip.trip_id)
             continue
-        route_id, service_id = static
+        route_id, service_id, route_type = static
         days = [d for d in candidate_days if service_id in active[d]]
         trip_service_date: date | None = None
         for p in trip.predictions:
@@ -94,6 +101,11 @@ def _apply_trip_updates(conn: Connection, feed: pb.FeedMessage, counts: Counter[
             resolved = resolve_delay(p.predicted_at, scheduled_s, days)
             if resolved is None:
                 counts["rejected_delays"] += 1
+                continue
+            if route_type == LRT_ROUTE_TYPE and abs(resolved.delay_s) in SUSPECT_OFFSET_S:
+                counts["ctrain_hour_offsets"] += 1
+                if len(ctrain_samples) < 3:
+                    ctrain_samples.append(f"{trip.trip_id}:{p.stop_sequence}:{resolved.delay_s}")
                 continue
             counts["utc_date_fixes"] += resolved.day_shifted
             trip_service_date = trip_service_date or resolved.service_date
@@ -146,6 +158,12 @@ def _apply_trip_updates(conn: Connection, feed: pb.FeedMessage, counts: Counter[
             cur.executemany(queries.UPSERT_STOP_DELAY, history_rows)
     counts["history_upserts"] = len(history_rows)
     counts["unmatched_trips"] = len(unmatched)
+    if ctrain_samples:
+        log.warning(
+            "rt_poll.ctrain_hour_offset",
+            count=counts["ctrain_hour_offsets"],
+            sample=ctrain_samples,
+        )
     if unmatched:
         # Usually the static feed rolled over and needs re-ingesting.
         log.warning("rt_poll.unmatched_trips", count=len(unmatched), sample=unmatched[:5])
@@ -231,7 +249,7 @@ def poll_once(conn: Connection, fetch: Fetch, settings: Settings, now: datetime)
     """
     started = time.perf_counter()
     counts: Counter[str] = Counter(
-        feed_errors=0, stale_feeds=0, unmatched_trips=0, utc_date_fixes=0
+        feed_errors=0, stale_feeds=0, unmatched_trips=0, utc_date_fixes=0, ctrain_hour_offsets=0
     )
     urls = {
         "trip_updates": settings.gtfs_rt_trip_updates_url,

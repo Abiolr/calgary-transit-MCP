@@ -101,6 +101,10 @@ uv run python -m evals.run           # run eval suite
 - Alert `header_text` is empty; text is HTML in `description_text`. Use the parsed `rt_alerts`.
 - The portal sometimes serves a truncated `.pb` for ~20 s (DecodeError). The poller records
   the error in `rt_feed_status` and the next poll retries; don't add retry loops.
+- **CTrain predictions arrive ~1 h late** (seen on every Blue Line trip, 2026-11-09 evening),
+  as if the producer still used UTC-7. Unconfirmed: the poller rejects CTrain delays of
+  55-65 min and counts them (`ctrain_hour_offsets` in `rt_poll.done`). Confirm with a day of
+  logs before switching to a correction.
 - The vehicle positions feed has buses only; CTrain positions aren't published.
 - Calgary stop names: `SB Centre ST N @ 16 AV N`, several bays per intersection, and CTrain
   platforms often lack "station" (`WB City Hall/Bow Valley College`). See `tools/stops.py`.

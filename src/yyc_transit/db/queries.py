@@ -89,7 +89,9 @@ ACTIVE_SERVICE_IDS = """
 # --- Realtime poller ----------------------------------------------------------------
 
 TRIPS_BY_ID = """
-    SELECT trip_id, route_id, service_id FROM trips WHERE trip_id = ANY(%(trip_ids)s)
+    SELECT t.trip_id, t.route_id, t.service_id, r.route_type
+    FROM trips t JOIN routes r ON r.route_id = t.route_id
+    WHERE t.trip_id = ANY(%(trip_ids)s)
 """
 
 STOP_TIMES_FOR_TRIPS = """
