@@ -4,8 +4,20 @@ version = "0.1.0"
 description = "MCP server for Calgary Transit: live arrivals, alerts, and historical route reliability from GTFS + GTFS-Realtime."
 readme = "README.md"
 requires-python = ">=3.12"
-license = { text = "MIT" }
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [{ name = "Abiola Raji" }]
+keywords = ["mcp", "model-context-protocol", "calgary", "transit", "gtfs", "gtfs-realtime"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Typing :: Typed",
+]
 dependencies = [
     "mcp>=2.3,<3",
     "gtfs-realtime-bindings>=1.0",
@@ -23,6 +35,12 @@ dependencies = [
 [project.optional-dependencies]
 agent = ["anthropic>=0.40"]
 
+[project.urls]
+Homepage = "https://github.com/Abiolr/calgary-transit-MCP"
+Repository = "https://github.com/Abiolr/calgary-transit-MCP"
+Issues = "https://github.com/Abiolr/calgary-transit-MCP/issues"
+Changelog = "https://github.com/Abiolr/calgary-transit-MCP/blob/main/CHANGELOG.md"
+
 [dependency-groups]
 dev = [
     "pytest>=8.2",
@@ -39,14 +57,19 @@ dev = [
 yyc-transit-mcp = "yyc_transit.server:main"
 yyc-transit-worker = "yyc_transit.worker:main"
 yyc-transit-ingest = "yyc_transit.ingest.cli:main"
+yyc-transit-migrate = "yyc_transit.db.migrate:main"
 yyc-transit-agent = "yyc_transit.agent.cli:main"
 
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling>=1.27"]  # PEP 639 license metadata
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/yyc_transit"]
+
+[tool.hatch.build.targets.sdist]
+# Only what's needed to build and test the package; dev notes and evals stay in the repo.
+include = ["src/", "tests/", "README.md", "LICENSE", "CHANGELOG.md", "pyproject.toml"]
 
 [tool.ruff]
 line-length = 100

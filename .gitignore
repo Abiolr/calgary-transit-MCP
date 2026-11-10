@@ -223,3 +223,6 @@ __marimo__/
 .claude/hillclimb/**/traces/
 .claude/hillclimb/**/report.html
 .claude/hillclimb/**/trajectory/
+
+# Personal build notes (kept locally, not published)
+PLAN.md

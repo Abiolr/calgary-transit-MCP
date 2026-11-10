@@ -1,7 +1,8 @@
 """`yyc-transit-agent "question"`: ask Claude a Calgary Transit question through the MCP tools.
 
-Uses the live database and the real clock by default; --snapshot uses the frozen eval
-snapshot (evals/snapshot.json) instead, so answers match what the evals grade against.
+Needs the `agent` extra (`pip install "yyc-transit-mcp[agent]"`) and ANTHROPIC_API_KEY.
+Uses DATABASE_URL and the real clock. --snapshot (developers, from a repo checkout) uses
+the frozen eval snapshot in evals/snapshot.json, so answers match what the evals grade.
 """
 
 import argparse
@@ -10,8 +11,14 @@ import json
 import sys
 from datetime import datetime
 
-from yyc_transit.agent.agent import REPO_ROOT, run_agent
 from yyc_transit.config import get_settings
+
+try:
+    from yyc_transit.agent.agent import repo_checkout, run_agent
+except ImportError as exc:  # the anthropic SDK is an optional extra
+    raise SystemExit(
+        f'yyc-transit-agent needs the agent extra: pip install "yyc-transit-mcp[agent]" ({exc})'
+    ) from exc
 
 
 def main() -> None:
@@ -28,7 +35,11 @@ def main() -> None:
     now = None
     server_env = None
     if args.snapshot:
-        snap = json.loads((REPO_ROOT / "evals" / "snapshot.json").read_text())
+        root = repo_checkout()
+        snapshot = root / "evals" / "snapshot.json" if root else None
+        if snapshot is None or not snapshot.exists():
+            parser.error("--snapshot needs a repo checkout with evals/snapshot.json")
+        snap = json.loads(snapshot.read_text())
         now = datetime.fromisoformat(snap["snapshot_at"])
         server_env = {"DATABASE_URL": snap["database_url"], "YYC_TRANSIT_NOW": snap["snapshot_at"]}
 

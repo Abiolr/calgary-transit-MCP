@@ -6,8 +6,9 @@ import pytest
 from alembic import command
 from alembic.config import Config
 
+from yyc_transit.db.migrate import alembic_config as packaged_alembic_config
+
 FIXTURES = Path(__file__).parent / "fixtures"
-REPO_ROOT = Path(__file__).parent.parent
 
 
 @pytest.fixture
@@ -17,10 +18,7 @@ def gtfs_mini_dir() -> Path:
 
 def alembic_config(url: str) -> Config:
     """Alembic config pointed at `url` instead of the DATABASE_URL from settings."""
-    cfg = Config(str(REPO_ROOT / "alembic.ini"))
-    cfg.set_main_option("script_location", str(REPO_ROOT / "migrations"))
-    cfg.set_main_option("sqlalchemy.url", url)
-    return cfg
+    return packaged_alembic_config(url)
 
 
 @pytest.fixture(scope="session")

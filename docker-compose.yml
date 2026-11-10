@@ -1,3 +1,18 @@
+# Self-hosted Calgary Transit MCP: `docker compose up -d` starts everything.
+#   db       Postgres + PostGIS (data in the pgdata volume)
+#   migrate  creates/upgrades the schema, then exits
+#   worker   loads the schedule, then polls the live feeds every 30 s (always on)
+#   mcp      the MCP server over streamable HTTP at http://localhost:8000/mcp
+# The default password is for local use only; change it before exposing the database.
+
+x-app: &app
+  build: .
+  environment:
+    DATABASE_URL: postgresql://transit:transit@db:5432/transit
+  env_file:
+    - path: .env
+      required: false   # optional overrides, see .env.example
+
 services:
   db:
     image: postgis/postgis:16-3.4
@@ -13,33 +28,32 @@ services:
       test: ["CMD-SHELL", "pg_isready -U transit"]
       interval: 5s
       retries: 10
+    restart: unless-stopped
 
-  worker:
-    build: .
-    command: yyc-transit-worker
-    env_file:
-      - path: .env
-        required: false   # only needed for ANTHROPIC_API_KEY (agent/evals)
-    environment:
-      DATABASE_URL: postgresql://transit:transit@db:5432/transit
+  migrate:
+    <<: *app
+    command: yyc-transit-migrate
     depends_on:
       db:
         condition: service_healthy
+
+  worker:
+    <<: *app
+    command: yyc-transit-worker
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
     restart: unless-stopped
 
   mcp:
-    build: .
+    <<: *app
     command: yyc-transit-mcp --transport streamable-http --host 0.0.0.0
-    env_file:
-      - path: .env
-        required: false   # only needed for ANTHROPIC_API_KEY (agent/evals)
-    environment:
-      DATABASE_URL: postgresql://transit:transit@db:5432/transit
     ports:
       - "8000:8000"
     depends_on:
-      db:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
 
 volumes:
   pgdata:

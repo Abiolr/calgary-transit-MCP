@@ -26,6 +26,7 @@ GTFS-RT feeds   ──every 30s─▶ poller ──▶ live state + delay histor
 - `src/yyc_transit/ingest/`  – load static GTFS into Postgres (nightly)
 - `src/yyc_transit/realtime/` – poll + parse GTFS-RT protobuf, write live state and delay history
 - `src/yyc_transit/db/`       – connection pool and SQL queries (plain SQL, psycopg 3)
+- `src/yyc_transit/migrations/` – Alembic migrations, shipped in the package (`yyc-transit-migrate`)
 - `src/yyc_transit/tools/`    – pure functions behind each MCP tool (testable without MCP)
 - `src/yyc_transit/server.py` – MCP server (SDK v2 `MCPServer`, formerly FastMCP); thin wrappers around `tools/`
 - `src/yyc_transit/worker.py` – APScheduler process running ingest + poller
@@ -38,8 +39,8 @@ Two processes in production: **worker** (always-on) and **mcp server**.
 
 ```bash
 uv sync --all-extras                 # install everything
-docker compose up -d db              # start Postgres + PostGIS
-uv run alembic upgrade head          # run migrations
+docker compose up -d db              # start Postgres + PostGIS (`up -d`: db, migrate, worker, mcp)
+uv run yyc-transit-migrate           # run migrations (= uv run alembic upgrade head)
 uv run pytest                        # tests (db tests need Docker)
 uv run pytest -m "not db"            # fast tests only
 uv run ruff check . && uv run ruff format .
@@ -108,6 +109,10 @@ uv run yyc-transit-agent "question"  # ask the agent (--snapshot for eval data)
   as if the producer still used UTC-7. Unconfirmed: the poller rejects CTrain delays of
   55-65 min and counts them (`ctrain_hour_offsets` in `rt_poll.done`). Confirm with a day of
   logs before switching to a correction.
+- **Trip updates can split one trip into two entities** (same entity id and trip_id,
+  overlapping stops; ~10% of trips from 2026-11-10). `parse_trip_updates` merges them and
+  drops stops where fragments disagree (`duplicate_conflicts`). Live tables assume one row
+  per trip / stop: dedupe before COPY.
 - The vehicle positions feed has buses only; CTrain positions aren't published.
 - Calgary stop names: `SB Centre ST N @ 16 AV N`, several bays per intersection, and CTrain
   platforms often lack "station" (`WB City Hall/Bow Valley College`). See `tools/stops.py`.
@@ -122,6 +127,9 @@ uv run yyc-transit-agent "question"  # ask the agent (--snapshot for eval data)
   Desktop)
   (pytest has `pythonpath = ["src"]`). Workaround: `PYTHONPATH=src uv run ...`.
 
+- Logs are JSON with a `message` key (Railway displays that field); `log.exception` prints
+  the traceback.
+
 ## Evals
 
 - Evals run against a frozen DB snapshot (`transit_eval`) and a frozen clock
@@ -130,6 +138,12 @@ uv run yyc-transit-agent "question"  # ask the agent (--snapshot for eval data)
   `--approve-harness`, which is the user's call. Agent/tool descriptions are not hashed.
 - Read failures before trusting a score: the first baseline had 11 of 19 failures that were
   grader bugs. Re-score saved answers with `--regrade` (no API).
+
+## Release
+
+- Version lives in `pyproject.toml` and twice in `server.json`; `tests/test_release.py` checks
+  they agree and that README carries the `mcp-name:` marker. Steps in CONTRIBUTING.md.
+- README is the PyPI page: use absolute GitHub URLs for repo links.
 
 ## Scope (do NOT build)
 
