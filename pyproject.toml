@@ -35,6 +35,7 @@ dev = [
 [project.scripts]
 yyc-transit-mcp = "yyc_transit.server:main"
 yyc-transit-worker = "yyc_transit.worker:main"
+yyc-transit-ingest = "yyc_transit.ingest.cli:main"
 yyc-transit-agent = "yyc_transit.agent.cli:main"
 
 [build-system]
@@ -58,6 +59,9 @@ typeCheckingMode = "standard"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# Don't rely on the editable-install .pth: macOS can flag it hidden, and Python 3.12+
+# then skips it, so `import yyc_transit` fails.
+pythonpath = ["src"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 markers = [

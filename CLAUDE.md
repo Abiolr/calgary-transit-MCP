@@ -60,7 +60,8 @@ uv run python -m evals.run           # run eval suite
 - Tool outputs must be **small**: cap rows (default 10), round numbers, no raw dumps.
 - Every tool response includes `data_as_of` and, for live data, `is_stale`.
 - Tests first: write a failing test, then implement.
-- Tests use the tiny fixture feed in `tests/fixtures/gtfs_mini/`, never the real 90+ MB feed.
+- Tests use the tiny fixture feed in `tests/fixtures/gtfs_mini/`, never the real feed
+  (10 MB zip, ~930k stop_times).
 - Never hit live City feeds in tests. Tests that do must be marked `@pytest.mark.live`.
 - Use structlog; no `print()` outside the CLI.
 - Never commit without `ruff`, `pyright` and `pytest -m "not db"` passing.
@@ -80,8 +81,18 @@ uv run python -m evals.run           # run eval suite
   Nov 2026 still has DST days.
 - The static feed is replaced every few months. GTFS-RT `trip_id`s only match the
   **current** static feed. Handle the rollover and log unmatched trip_ids.
+- Calgary's `agency.txt` has no `agency_id` (legal for single-agency feeds); the loader
+  falls back to `agency_name`. Its `stops.txt` pads `stop_lat` with spaces; values are stripped.
+- Holidays are real `calendar_dates` swaps: on 2026-11-11 weekday services are removed and
+  Saturday services added. Always go through `service_days.active_service_ids`.
 - Live feeds can be stale or empty. Check the FeedHeader timestamp; never present stale
   data as live.
+
+## Environment gotchas
+
+- On this Mac, something re-flags `.venv/**/*.pth` as macOS-hidden within seconds, and
+  Python 3.12+ skips hidden `.pth` files, so `import yyc_transit` fails outside pytest
+  (pytest has `pythonpath = ["src"]`). Workaround: `PYTHONPATH=src uv run ...`.
 
 ## Scope (do NOT build)
 
