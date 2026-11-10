@@ -6,6 +6,7 @@ ToolError raised in tools/ reaches the model as an error message it can act on.
 """
 
 import argparse
+import os
 from datetime import datetime
 
 from mcp.server.mcpserver import MCPServer  # MCP Python SDK v2 (was FastMCP in v1)
@@ -38,7 +39,15 @@ READ_ONLY = ToolAnnotations(read_only_hint=True, open_world_hint=False)
 
 
 def _now() -> datetime:
-    return datetime.now(CALGARY_TZ)
+    """Current Calgary time, or the frozen instant in YYC_TRANSIT_NOW (evals use a DB snapshot
+    and must see the moment it was taken)."""
+    frozen = os.environ.get("YYC_TRANSIT_NOW")
+    if not frozen:
+        return datetime.now(CALGARY_TZ)
+    value = datetime.fromisoformat(frozen)
+    if value.tzinfo is None:
+        raise ValueError("YYC_TRANSIT_NOW must include a timezone offset")
+    return value.astimezone(CALGARY_TZ)
 
 
 @mcp.tool(annotations=READ_ONLY)

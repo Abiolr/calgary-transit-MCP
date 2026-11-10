@@ -1,0 +1,5 @@
+{
+  "database_url": "postgresql://transit:transit@localhost:5432/transit_eval",
+  "snapshot_at": "2026-11-10T05:40:50+00:00",
+  "taken_at": "2026-11-10T05:42:00+00:00"
+}

@@ -47,7 +47,10 @@ uv run pyright
 uv run yyc-transit-mcp               # MCP server over stdio
 npx @modelcontextprotocol/inspector uv run yyc-transit-mcp   # MCP Inspector
 uv run yyc-transit-worker            # ingest + poller
-uv run python -m evals.run           # run eval suite
+scripts/snapshot_eval_db.sh          # freeze live DB into transit_eval for evals
+uv run python -m evals.run --review  # render cases + oracle/null checks, no API
+uv run python -m evals.run           # run eval suite (paid; needs ANTHROPIC_API_KEY)
+uv run yyc-transit-agent "question"  # ask the agent (--snapshot for eval data)
 ```
 
 ## Conventions
@@ -115,8 +118,18 @@ uv run python -m evals.run           # run eval suite
 
 - On this Mac, something re-flags `.venv/**/*.pth` as macOS-hidden within seconds, and
   Python 3.12+ skips hidden `.pth` files, so `import yyc_transit` fails outside pytest
-  and Docker
+  and Docker. Fix in use: `UV_PROJECT_ENVIRONMENT=~/.venvs/calgary-transit` (venv off the
+  Desktop)
   (pytest has `pythonpath = ["src"]`). Workaround: `PYTHONPATH=src uv run ...`.
+
+## Evals
+
+- Evals run against a frozen DB snapshot (`transit_eval`) and a frozen clock
+  (`YYC_TRANSIT_NOW`), so answers are reproducible. Ground truth comes from SQL, never an LLM.
+- The grader, ground truth, cases and runner are hashed; after changing them the run needs
+  `--approve-harness`, which is the user's call. Agent/tool descriptions are not hashed.
+- Read failures before trusting a score: the first baseline had 11 of 19 failures that were
+  grader bugs. Re-score saved answers with `--regrade` (no API).
 
 ## Scope (do NOT build)
 

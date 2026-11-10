@@ -35,8 +35,8 @@ Start every session with plan mode, end it with tests passing and a commit.
 
 ## Week 3 – Agent, evals, ship
 
-- [ ] **Agent CLI.** Anthropic SDK tool-use loop over the MCP server.
-- [ ] **Eval suite.** ~40 questions in `evals/questions.yaml`. Ground truth computed by
+- [x] **Agent CLI.** Anthropic SDK tool-use loop over the MCP server.
+- [ ] **Eval suite.** *(2026-11-10: 40 cases, runner and grader built; baseline run, regrade pending.)* ~40 questions in `evals/questions.yaml`. Ground truth computed by
       SQL, not by an LLM. Metrics: tool-selection accuracy, answer correctness, latency,
       tokens. Save a results JSON per run.
 - [ ] **Iterate on tool descriptions** and record the before/after accuracy. This is
