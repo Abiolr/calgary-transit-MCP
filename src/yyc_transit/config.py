@@ -32,3 +32,18 @@ class Settings(BaseSettings):
 @lru_cache
 def get_settings() -> Settings:
     return Settings()
+
+
+_POSTGRES_SCHEMES = ("postgresql+psycopg://", "postgresql://", "postgres://")
+
+
+def sqlalchemy_url(url: str) -> str:
+    """DATABASE_URL for SQLAlchemy (Alembic only) with the psycopg 3 driver.
+
+    Hosts differ on the scheme: Railway's PostGIS template gives `postgres://`, which libpq
+    accepts but SQLAlchemy doesn't (no "postgres" dialect).
+    """
+    for scheme in _POSTGRES_SCHEMES:
+        if url.startswith(scheme):
+            return "postgresql+psycopg://" + url.removeprefix(scheme)
+    raise ValueError(f"DATABASE_URL must start with one of {_POSTGRES_SCHEMES}")

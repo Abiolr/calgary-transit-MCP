@@ -1,14 +1,13 @@
 from alembic import context
 from sqlalchemy import create_engine
 
-from yyc_transit.config import get_settings
+from yyc_transit.config import get_settings, sqlalchemy_url
 
 
 def _sqlalchemy_url() -> str:
     # Tests set sqlalchemy.url to point at a throwaway container; otherwise use settings.
     url = context.config.get_main_option("sqlalchemy.url") or get_settings().database_url
-    # psycopg 3 driver for SQLAlchemy
-    return url.replace("postgresql://", "postgresql+psycopg://", 1)
+    return sqlalchemy_url(url)
 
 
 def run_migrations_offline() -> None:
