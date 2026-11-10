@@ -71,6 +71,30 @@ Measured 2026-11-09 on an M-series MacBook, Postgres 16 + PostGIS 3.4 in Docker:
 | routes | 261 |
 | service dates | 2026-10-13 to 2026-12-20 |
 
+## Realtime ingest
+
+The worker polls the three GTFS-RT feeds every 30 s. Live state (`rt_*` tables) is replaced
+in one transaction per poll; **delay history** (`stop_delays`) keeps one row per stop visit,
+written when the vehicle reaches the stop and refined by later polls.
+
+Calgary's feed needs real cleanup; trip updates carry no `delay`, and after 18:00 most
+predictions are stamped a day ahead (UTC date bug). See `tests/fixtures/rt/README.md`.
+
+One poll, measured 2026-11-09 ~23:00 local:
+
+| | |
+|---|---|
+| Poll duration (3 downloads + DB writes) | 1.7–9.4 s |
+| Live predictions | ~18,000 |
+| Predictions corrected for the +24 h bug | ~5,000 |
+| Stop visits written to history | ~350 per poll |
+| Trip ids not in the static feed | 4 |
+
+```bash
+docker compose up -d --build worker     # start collecting
+docker compose logs -f worker           # one rt_poll.done line per poll
+```
+
 ## Evals
 
 _TODO: tool-selection accuracy, answer correctness, latency, before/after numbers._

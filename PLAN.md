@@ -21,9 +21,9 @@ Start every session with plan mode, end it with tests passing and a commit.
 
 ## Week 2 – Realtime + tools
 
-- [ ] **RT parsing.** Parse the three protobuf feeds into Pydantic models.
+- [x] **RT parsing.** Parse the three protobuf feeds into Pydantic models.
       Save one real snapshot of each into `tests/fixtures/rt/` and test against those.
-- [ ] **Poller + delay history.** Every 30s: update live state; for each stop a trip
+- [x] **Poller + delay history.** Every 30s: update live state; for each stop a trip
       has passed, upsert ONE row (trip, stop, service_date, scheduled, observed, delay).
       Log unmatched trip_ids. Detect stale feeds.
 - [ ] **Tools, one per session:** `find_stops` → `next_arrivals` → `route_alerts` →
@@ -31,6 +31,7 @@ Start every session with plan mode, end it with tests passing and a commit.
       Each: failing test → implementation → check in MCP Inspector.
 - [ ] **Deploy worker early.** Delay history only accumulates while the worker runs.
       Get it on an always-on host by mid-week 2 so you have weeks of data by the end.
+      *(2026-11-09: running in local Docker; gaps whenever the Mac sleeps.)*
 
 ## Week 3 – Agent, evals, ship
 

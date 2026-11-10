@@ -17,7 +17,9 @@ services:
   worker:
     build: .
     command: yyc-transit-worker
-    env_file: .env
+    env_file:
+      - path: .env
+        required: false   # only needed for ANTHROPIC_API_KEY (agent/evals)
     environment:
       DATABASE_URL: postgresql://transit:transit@db:5432/transit
     depends_on:
@@ -28,7 +30,9 @@ services:
   mcp:
     build: .
     command: yyc-transit-mcp --transport streamable-http --host 0.0.0.0
-    env_file: .env
+    env_file:
+      - path: .env
+        required: false   # only needed for ANTHROPIC_API_KEY (agent/evals)
     environment:
       DATABASE_URL: postgresql://transit:transit@db:5432/transit
     ports:

@@ -86,6 +86,45 @@ ACTIVE_SERVICE_IDS = """
     WHERE date = %(day)s::date AND exception_type = 2
 """
 
+# --- Realtime poller ----------------------------------------------------------------
+
+TRIPS_BY_ID = """
+    SELECT trip_id, route_id, service_id FROM trips WHERE trip_id = ANY(%(trip_ids)s)
+"""
+
+STOP_TIMES_FOR_TRIPS = """
+    SELECT trip_id, stop_sequence, stop_id, coalesce(arrival_s, departure_s)
+    FROM stop_times
+    WHERE trip_id = ANY(%(trip_ids)s)
+"""
+
+# RT route ids are the static id's prefix ("306" for "306-20800"); the mini feed and other
+# producers use the short name. Map all three spellings to the static route_id.
+ROUTE_ID_SPELLINGS = """
+    SELECT route_id, split_part(route_id, '-', 1), route_short_name FROM routes
+"""
+
+UPSERT_FEED_STATUS = """
+    INSERT INTO rt_feed_status (feed, header_ts, fetched_at, entity_count, is_stale, error)
+    VALUES (%(feed)s, %(header_ts)s, %(fetched_at)s, %(entity_count)s, %(is_stale)s, %(error)s)
+    ON CONFLICT (feed) DO UPDATE SET
+        header_ts    = coalesce(EXCLUDED.header_ts, rt_feed_status.header_ts),
+        fetched_at   = EXCLUDED.fetched_at,
+        entity_count = coalesce(EXCLUDED.entity_count, rt_feed_status.entity_count),
+        is_stale     = EXCLUDED.is_stale,
+        error        = EXCLUDED.error
+"""
+
+UPSERT_STOP_DELAY = """
+    INSERT INTO stop_delays (service_date, trip_id, stop_sequence, route_id, stop_id,
+                             scheduled_at, observed_at, delay_s)
+    VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+    ON CONFLICT (service_date, trip_id, stop_sequence) DO UPDATE SET
+        observed_at = EXCLUDED.observed_at,
+        delay_s     = EXCLUDED.delay_s,
+        updated_at  = now()
+"""
+
 # Example shape, once the stops table exists:
 # FIND_STOPS_NEAR = """
 #     SELECT stop_id, stop_name, ST_Y(geom) AS lat, ST_X(geom) AS lon,

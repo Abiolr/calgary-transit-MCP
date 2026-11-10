@@ -85,6 +85,17 @@ uv run python -m evals.run           # run eval suite
   falls back to `agency_name`. Its `stops.txt` pads `stop_lat` with spaces; values are stripped.
 - Holidays are real `calendar_dates` swaps: on 2026-11-11 weekday services are removed and
   Saturday services added. Always go through `service_days.active_service_ids`.
+- **GTFS-RT trip updates have no `delay` field**, only absolute times, and no `start_date`.
+  The poller derives service date + delay from static `stop_times` (`realtime.parse.resolve_delay`).
+- **After 18:00 local, most RT predictions are exactly +24 h**: the producer stamps them with
+  the UTC date. `resolve_delay` folds differences into ±12 h; never trust raw RT timestamps.
+- RT feeds contain garbage times (near epoch 0, vehicle timestamps from 1988). Anything before
+  2001 is dropped; vehicle times >10 min from the header fall back to the header.
+- RT `route_id` is the static id prefix (`306` vs `306-20800`, short name `MT`). Resolve routes via
+  `trip_id`; alerts are mapped in `poller._route_id_map`.
+- Alert `header_text` is empty; text is HTML in `description_text`. Use the parsed `rt_alerts`.
+- The portal sometimes serves a truncated `.pb` for ~20 s (DecodeError). The poller records
+  the error in `rt_feed_status` and the next poll retries; don't add retry loops.
 - Live feeds can be stale or empty. Check the FeedHeader timestamp; never present stale
   data as live.
 
@@ -92,6 +103,7 @@ uv run python -m evals.run           # run eval suite
 
 - On this Mac, something re-flags `.venv/**/*.pth` as macOS-hidden within seconds, and
   Python 3.12+ skips hidden `.pth` files, so `import yyc_transit` fails outside pytest
+  and Docker
   (pytest has `pythonpath = ["src"]`). Workaround: `PYTHONPATH=src uv run ...`.
 
 ## Scope (do NOT build)

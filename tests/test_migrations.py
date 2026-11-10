@@ -15,6 +15,13 @@ GTFS_TABLES = {
     "calendar_dates",
     "trips",
     "stop_times",
+    # 0003 realtime
+    "rt_feed_status",
+    "rt_vehicles",
+    "rt_trips",
+    "rt_stop_predictions",
+    "rt_alerts",
+    "stop_delays",
 }
 
 
