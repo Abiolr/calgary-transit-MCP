@@ -1,0 +1,86 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# A newer push to the same branch or PR cancels the run in progress.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  UV_VERSION: "0.13.7" # same as the Dockerfile
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+      - run: uv sync --frozen --all-extras
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run pyright
+
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.13"]
+    env:
+      # Use the pinned tzdata package, not the runner's zone files, so the UTC-6 test checks
+      # our dependency (Alberta has been permanently UTC-6 since Nov 2026).
+      PYTHONTZPATH: ""
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          python-version: ${{ matrix.python }}
+      - run: uv sync --frozen --all-extras
+      # Full suite: `db` tests start PostGIS with testcontainers; `live` is excluded by addopts.
+      - run: uv run pytest -rs
+
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+      - run: uv build
+      - name: README renders on PyPI
+        run: uvx twine check dist/*
+      - name: Migrations ship in the wheel
+        run: unzip -l dist/*.whl | grep -q "yyc_transit/migrations/versions/0001_"
+      - name: Wheel installs and runs outside the repo
+        run: |
+          uv venv /tmp/wheel-venv --python 3.12
+          uv pip install --python /tmp/wheel-venv dist/*.whl
+          cd /tmp && /tmp/wheel-venv/bin/yyc-transit-mcp --help
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker build -t yyc-transit:ci .
+      - name: Image uses UTC-6 in winter (what Railway runs)
+        run: |
+          docker run --rm yyc-transit:ci python -c "
+          from datetime import datetime, timedelta
+          from zoneinfo import ZoneInfo
+          offset = datetime(2026, 12, 15, tzinfo=ZoneInfo('America/Edmonton')).utcoffset()
+          assert offset == timedelta(hours=-6), f'America/Edmonton is {offset} in winter; tzdata is stale'
+          print('America/Edmonton winter offset:', offset)
+          "

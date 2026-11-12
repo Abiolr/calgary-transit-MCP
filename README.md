@@ -1,5 +1,7 @@
 # yyc-transit-mcp
 
+[![CI](https://github.com/Abiolr/calgary-transit-MCP/actions/workflows/ci.yml/badge.svg)](https://github.com/Abiolr/calgary-transit-MCP/actions/workflows/ci.yml)
+
 <!-- mcp-name: io.github.Abiolr/yyc-transit-mcp -->
 
 An [MCP](https://modelcontextprotocol.io) server that lets AI assistants answer
