@@ -32,6 +32,13 @@ uv run pytest -m "not db"        # fast tests, no Docker
 - **Live tests:** tests marked `live` hit the City's feeds and never run by default.
 - **Fixtures:** tests use the tiny feed in `tests/fixtures/gtfs_mini/` and saved realtime
   snapshots in `tests/fixtures/rt/`, never the real feed.
+- **CI** (`.github/workflows/ci.yml`) runs on every pull request and push to `main`:
+  - lint and pyright;
+  - the full test suite, including `db`, on Python 3.12 and 3.13;
+  - the wheel build and install;
+  - a check that the Docker image puts Calgary at UTC-6 in winter.
+
+  Changes go to `main` through pull requests.
 
 ## Conventions
 

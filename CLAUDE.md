@@ -54,6 +54,10 @@ uv run python -m evals.run           # run eval suite (paid; needs ANTHROPIC_API
 uv run yyc-transit-agent "question"  # ask the agent (--snapshot for eval data)
 ```
 
+CI (`.github/workflows/ci.yml`, every PR and push to main) runs lint + pyright, the full
+pytest suite incl. `db` on 3.12/3.13 (with `PYTHONTZPATH=""`, so the pinned `tzdata` is used),
+the wheel build/install, and a UTC-6 check inside the Docker image.
+
 ## Conventions
 
 - Python 3.12, type hints everywhere, pyright must pass.
