@@ -203,12 +203,11 @@ def test_history_records_scheduled_time_of_day(db_conn: psycopg.Connection) -> N
     )
 
 
-def test_ctrain_hour_offset_rejected_and_counted(db_conn: psycopg.Connection) -> None:
-    # Blue Line predictions arrive ~59 min late (suspected outdated tzdata at the producer).
-    # Until confirmed, they're rejected so riders see the schedule, and counted for review.
-    feeds = _standard_feeds(NOW - timedelta(seconds=10))
+def _blue_line_an_hour_late(at: datetime) -> dict[str, pb.FeedMessage | Exception]:
+    # T201_AM is scheduled 08:00 (S3) and 08:24 (S4); the producer sends 08:59 and 09:23.
+    feeds = _standard_feeds(at - timedelta(seconds=10))
     feeds["mem://tu"] = trip_updates(
-        NOW,
+        at,
         {
             "T201_AM": [
                 (1, "S3", _local(2026, 11, 10, 8, 59)),
@@ -216,9 +215,41 @@ def test_ctrain_hour_offset_rejected_and_counted(db_conn: psycopg.Connection) ->
             ]
         },
     )
-    counts = poll_once(db_conn, _fetcher(feeds), SETTINGS, NOW)
+    return feeds
+
+
+def test_ctrain_hour_offset_shifted_back_and_counted(db_conn: psycopg.Connection) -> None:
+    # CTrain predictions arrive ~1 h late (checked 2026-11-11: the stop the feed lists next
+    # is due within minutes, the feed says an hour from now). They're shifted back an hour.
+    counts = poll_once(db_conn, _fetcher(_blue_line_an_hour_late(NOW)), SETTINGS, NOW)
     assert counts["ctrain_hour_offsets"] == 2
-    assert db_conn.execute("SELECT count(*) FROM rt_stop_predictions").fetchone() == (0,)
+    rows = db_conn.execute(
+        "SELECT stop_sequence, delay_s, predicted_at FROM rt_stop_predictions ORDER BY 1"
+    ).fetchall()
+    assert rows == [
+        (1, -60, datetime(2026, 11, 10, 7, 59, tzinfo=CALGARY_TZ)),
+        (2, -60, datetime(2026, 11, 10, 8, 23, tzinfo=CALGARY_TZ)),
+    ]
+
+
+def test_shifted_ctrain_predictions_stay_out_of_history(db_conn: psycopg.Connection) -> None:
+    # Shifted, the train arrives at S3 at 07:59, inside the history window at 08:00. Whether
+    # the residual ~1 min early is real is unconfirmed, so it isn't recorded as reliability.
+    at = datetime(2026, 11, 10, 8, 0, tzinfo=CALGARY_TZ)
+    counts = poll_once(db_conn, _fetcher(_blue_line_an_hour_late(at)), SETTINGS, at)
+    assert counts["ctrain_hour_offsets"] == 2
+    assert db_conn.execute(
+        "SELECT count(*) FROM stop_delays WHERE trip_id = 'T201_AM'"
+    ).fetchone() == (0,)
+
+
+def test_ctrain_on_time_is_not_shifted(db_conn: psycopg.Connection) -> None:
+    # Once the City fixes the feed, delays are near zero and the shift switches itself off.
+    feeds = _standard_feeds(NOW - timedelta(seconds=10))
+    feeds["mem://tu"] = trip_updates(NOW, {"T201_AM": [(1, "S3", _local(2026, 11, 10, 8, 2))]})
+    counts = poll_once(db_conn, _fetcher(feeds), SETTINGS, NOW)
+    assert counts["ctrain_hour_offsets"] == 0
+    assert db_conn.execute("SELECT delay_s FROM rt_stop_predictions").fetchone() == (120,)
 
 
 def test_bus_hour_late_is_kept(db_conn: psycopg.Connection) -> None:

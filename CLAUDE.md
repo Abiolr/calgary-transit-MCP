@@ -105,10 +105,11 @@ uv run yyc-transit-agent "question"  # ask the agent (--snapshot for eval data)
 - Alert `header_text` is empty; text is HTML in `description_text`. Use the parsed `rt_alerts`.
 - The portal sometimes serves a truncated `.pb` for ~20 s (DecodeError). The poller records
   the error in `rt_feed_status` and the next poll retries; don't add retry loops.
-- **CTrain predictions arrive ~1 h late** (seen on every Blue Line trip, 2026-11-09 evening),
-  as if the producer still used UTC-7. Unconfirmed: the poller rejects CTrain delays of
-  55-65 min and counts them (`ctrain_hour_offsets` in `rt_poll.done`). Confirm with a day of
-  logs before switching to a correction.
+- **CTrain predictions arrive ~1 h late** (every Red/Blue Line trip since 2026-11-09), as if
+  the producer still used UTC-7. Confirmed 2026-11-11: stops due within minutes were predicted
+  an hour out; buses are fine. The poller shifts CTrain delays of +55-65 min back an hour
+  (`ctrain_hour_offsets` in `rt_poll.done`; goes to 0 when the City fixes it) and keeps them
+  out of `stop_delays` until the residual 0-5 min early is checked against real arrivals.
 - **Trip updates can split one trip into two entities** (same entity id and trip_id,
   overlapping stops; ~10% of trips from 2026-11-10). `parse_trip_updates` merges them and
   drops stops where fragments disagree (`duplicate_conflicts`). Live tables assume one row

@@ -44,6 +44,8 @@ An [MCP](https://modelcontextprotocol.io) server that lets AI assistants answer
 - Calgary Transit only.
 - Direct routes only; no trip planning with transfers.
 - The City doesn't publish CTrain positions; CTrain arrivals and alerts work.
+- CTrain reliability isn't measured yet: the City's CTrain predictions are an hour off, and
+  live arrivals correct for it, but the history waits until the correction is verified.
 - Reliability is computed from history the worker collects, so it needs a few days of running before the numbers mean much. Until then, results say `enough_data: false`.
 
 ## How it fits together

@@ -37,10 +37,13 @@ HISTORY_LOOKAHEAD = timedelta(seconds=60)
 HISTORY_LOOKBACK = timedelta(minutes=10)
 
 # Since Alberta's permanent UTC-6 (Nov 2026), CTrain predictions arrive ~1 h late, as if
-# the producer still used UTC-7. Unconfirmed, so they're rejected (riders see the schedule)
-# and counted, rather than corrected. Review `ctrain_hour_offsets` in the worker logs.
+# the producer still used UTC-7 (checked 2026-11-11: stops due within minutes were predicted
+# an hour out). Delays in this window are shifted back an hour, so the fix switches itself
+# off once the City corrects the feed. Shifted predictions stay out of the delay history
+# until the residual (0-5 min early) is confirmed against real arrivals.
 LRT_ROUTE_TYPE = 0
 SUSPECT_OFFSET_S = range(55 * 60, 65 * 60 + 1)
+HOUR = timedelta(hours=1)
 
 
 def _replace(
@@ -103,11 +106,15 @@ def _apply_trip_updates(conn: Connection, feed: pb.FeedMessage, counts: Counter[
             if resolved is None:
                 counts["rejected_delays"] += 1
                 continue
-            if route_type == LRT_ROUTE_TYPE and abs(resolved.delay_s) in SUSPECT_OFFSET_S:
+            hour_shifted = route_type == LRT_ROUTE_TYPE and resolved.delay_s in SUSPECT_OFFSET_S
+            if hour_shifted:
                 counts["ctrain_hour_offsets"] += 1
                 if len(ctrain_samples) < 3:
                     ctrain_samples.append(f"{trip.trip_id}:{p.stop_sequence}:{resolved.delay_s}")
-                continue
+                resolved = resolved._replace(
+                    delay_s=resolved.delay_s - int(HOUR.total_seconds()),
+                    predicted_at=resolved.predicted_at - HOUR,
+                )
             counts["utc_date_fixes"] += resolved.day_shifted
             trip_service_date = trip_service_date or resolved.service_date
             prediction_rows.append(
@@ -121,7 +128,10 @@ def _apply_trip_updates(conn: Connection, feed: pb.FeedMessage, counts: Counter[
                     resolved.delay_s,
                 )
             )
-            if header - HISTORY_LOOKBACK <= resolved.predicted_at <= header + HISTORY_LOOKAHEAD:
+            in_window = (
+                header - HISTORY_LOOKBACK <= resolved.predicted_at <= header + HISTORY_LOOKAHEAD
+            )
+            if in_window and not hour_shifted:
                 history_rows.append(
                     (
                         resolved.service_date,
@@ -160,7 +170,7 @@ def _apply_trip_updates(conn: Connection, feed: pb.FeedMessage, counts: Counter[
     counts["history_upserts"] = len(history_rows)
     counts["unmatched_trips"] = len(unmatched)
     if ctrain_samples:
-        log.warning(
+        log.info(
             "rt_poll.ctrain_hour_offset",
             count=counts["ctrain_hour_offsets"],
             sample=ctrain_samples,

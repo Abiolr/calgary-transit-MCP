@@ -66,8 +66,10 @@ Most of the work is here. The feed, as seen in November 2026:
   and overlapping stops. They're merged. Where the two copies disagree on a stop's time, by up to
   25 minutes, neither is trusted (`duplicate_conflicts`).
 - **CTrain predictions are about an hour late.** It's as if the producer still uses UTC-7 after
-  Alberta's move to permanent UTC-6. Until confirmed, these predictions are rejected and counted
-  (`ctrain_hour_offsets`), so riders see the schedule instead.
+  Alberta's move to permanent UTC-6: trains due within minutes are predicted an hour out.
+  CTrain delays of 55–65 minutes are shifted back an hour and counted (`ctrain_hour_offsets`),
+  so the fix stops applying once the City corrects the feed. Shifted predictions aren't
+  recorded in the delay history yet, so CTrain lines don't have reliability numbers.
 - **Route ids don't match.** RT `route_id` is a prefix of the static id (`306` vs `306-20800`),
   so routes are resolved through `trip_id`.
 - **Alerts are HTML.** `header_text` is empty; the text is HTML in `description_text`, with the
