@@ -16,6 +16,25 @@ class RouteRef(NamedTuple):
 
 
 _FILLER = re.compile(r"\b(route|the|bus|number|no\.?)\b|#", re.IGNORECASE)
+_LABEL_CODE = re.compile(r"\(([^()]+)\)\s*$")  # "Red Line (201)" -> "201"
+LRT_ROUTE_TYPE = 0
+
+
+def route_label(short_name: str, long_name: str | None, route_type: int | None) -> str:
+    """How tools show a route: "Red Line (201)", "MAX Teal (MT)", or just "3".
+
+    Riders and the model know CTrain and MAX lines by name; the codes 201/202/MT mean
+    nothing to them. Numbered buses stay numbers: their long names ("Sandstone/Elbow Drive")
+    aren't what anyone says. The code stays in brackets so it can be passed back to a tool.
+    """
+    if short_name.isdigit() and route_type != LRT_ROUTE_TYPE:
+        return short_name
+    name = (long_name or "").strip()
+    if " - " in name:  # "Red Line - Somerset - Bridlewood/Tuscany CTrain"
+        name = name.split(" - ", 1)[0]
+    elif name.startswith("MAX "):  # "MAX Teal Westbrook/Douglas Glen"
+        name = " ".join(name.split()[:2])
+    return f"{name} ({short_name})" if name else short_name
 
 
 def _clean(text: str) -> str:
@@ -27,7 +46,8 @@ def match_route(text: str, routes: list[RouteRef]) -> RouteRef:
     long name ("teal", "red line"). Raises ToolError (shown to the model) if unknown or
     ambiguous, so it can ask the user or retry.
     """
-    query = _clean(text)
+    code = _LABEL_CODE.search(text)
+    query = _clean(code.group(1) if code else text)
     if not query:
         raise ToolError(f"No route matches {text!r}. Use a route number like '3' or a name.")
     for key in (

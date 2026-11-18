@@ -6,6 +6,7 @@ from psycopg import Connection
 from yyc_transit.db import queries
 from yyc_transit.models import Stop, StopsResult
 from yyc_transit.tools.meta import static_meta
+from yyc_transit.tools.routes import resolve_route, route_label
 
 MAX_LIMIT = 25
 
@@ -31,6 +32,7 @@ _ABBREVIATIONS = {
     "southwest": "sw",
     "southeast": "se",
     "ctrain": "lrt",
+    "train": "lrt",
 }
 _ABBREVIATED = set(_ABBREVIATIONS.values()) | {"av", "st", "lrt"}
 _SKIP = {"and", "at", "the", "of"}
@@ -65,6 +67,11 @@ def stop_name_patterns(query: str) -> list[str]:
     return [regex for token, regex in _tokens(query) if token not in _OPTIONAL]
 
 
+def asks_for_station(query: str) -> bool:
+    """True if the query names a station ("station", "LRT", "CTrain", "train")."""
+    return any(token in _OPTIONAL for token, _ in _tokens(query))
+
+
 def ranking_pattern(query: str) -> str:
     """One regex matching all query words (optional ones too) in the query's order."""
     return ".*".join(regex for _, regex in _tokens(query))
@@ -72,8 +79,9 @@ def ranking_pattern(query: str) -> str:
 
 def _routes_by_stop(conn: Connection, stop_ids: list[str]) -> dict[str, list[str]]:
     routes: dict[str, list[str]] = {s: [] for s in stop_ids}
-    for stop_id, short_name in conn.execute(queries.ROUTES_AT_STOPS, {"stop_ids": stop_ids}):
-        routes[stop_id].append(short_name)
+    rows = conn.execute(queries.ROUTES_AT_STOPS, {"stop_ids": stop_ids})
+    for stop_id, short_name, long_name, route_type in rows:
+        routes[stop_id].append(route_label(short_name, long_name, route_type))
     # Numeric routes in number order, then MAX lines etc.
     return {
         s: sorted(names, key=lambda n: (not n.isdigit(), int(n) if n.isdigit() else 0, n))
@@ -88,13 +96,19 @@ def find_stops(
     lon: float | None = None,
     name: str | None = None,
     radius_m: int = 500,
+    route: str | None = None,
     limit: int = 10,
 ) -> StopsResult:
-    """Stops near (lat, lon) within radius_m and/or matching a name or stop code."""
+    """Stops near (lat, lon) within radius_m and/or matching a name or stop code.
+
+    route keeps only stops that route serves: big stations have more bays than fit in one
+    page of results (Brentwood has 23), so the bay a route uses can otherwise be cut off.
+    """
     limit = max(1, min(limit, MAX_LIMIT))
     has_point = lat is not None and lon is not None
     if not has_point and not name:
         raise ToolError("Give a stop name or lat and lon.")
+    route_id = resolve_route(conn, route).route_id if route else None
 
     rows: list[tuple] = []
     code = _STOP_CODE.match(name.strip()) if name else None
@@ -112,13 +126,20 @@ def find_stops(
                     "lon": lon,
                     "radius_m": min(max(radius_m, 1), 5000),
                     "patterns": patterns or None,
+                    "route_id": route_id,
                     "limit": limit,
                 },
             ).fetchall()
         elif patterns:
             rows = conn.execute(
                 queries.FIND_STOPS_BY_NAME,
-                {"patterns": patterns, "ordered": ranking_pattern(name or ""), "limit": limit},
+                {
+                    "patterns": patterns,
+                    "ordered": ranking_pattern(name or ""),
+                    "prefer_rail": asks_for_station(name or ""),
+                    "route_id": route_id,
+                    "limit": limit,
+                },
             ).fetchall()
 
     routes = _routes_by_stop(conn, [r[0] for r in rows])

@@ -14,5 +14,8 @@ First release.
 - **Docker Compose self-hosting:** database, migrations, worker and MCP server
   (streamable HTTP on port 8000).
 - **Optional `agent` extra:** `yyc-transit-agent` asks Claude a question through the tools.
+- **Route names:** stops, arrivals and alerts show CTrain and MAX lines by name
+  (`Red Line (201)`, `MAX Teal (MT)`); station searches list CTrain platforms first;
+  `find_stops` takes a `route` to keep only the stops that route serves.
 - **Eval suite:** 40 cases with SQL ground truth. Baseline 94.2% answer accuracy with
-  Claude Haiku 5.5.
+  Claude Haiku 5.5; 100% after the route-name fixes.

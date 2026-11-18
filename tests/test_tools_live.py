@@ -72,8 +72,11 @@ def test_alerts_for_stop_id_or_code(db_conn: psycopg.Connection, stop: str) -> N
 
 
 def test_all_active_alerts_newest_first(db_conn: psycopg.Connection) -> None:
-    headers = [a.header for a in route_alerts(db_conn, now=NOW).alerts]
-    assert headers == ["Red Line delays", "Route 3 detour"]
+    alerts = route_alerts(db_conn, now=NOW).alerts
+    assert [(a.header, a.routes) for a in alerts] == [
+        ("Red Line delays", ["Red Line (201)"]),
+        ("Route 3 detour", ["3"]),
+    ]
 
 
 def test_long_description_truncated(db_conn: psycopg.Connection) -> None:
