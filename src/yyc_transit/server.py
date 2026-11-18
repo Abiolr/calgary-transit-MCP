@@ -60,6 +60,7 @@ def find_stops(
     lon: float | None = None,
     name: str | None = None,
     radius_m: int = 500,
+    route: str | None = None,
     limit: int = 10,
 ) -> StopsResult:
     """Find Calgary Transit bus stops and CTrain stations near a coordinate, by name, or by
@@ -68,9 +69,13 @@ def find_stops(
     Use this first to get a stop_id when the user mentions a place, intersection or stop.
     name examples: "Centre St and 16 Ave", "City Hall station", "#4585".
     An intersection usually has one stop per direction (NB/SB/EB/WB); each lists its routes.
+    If the question names a route ("MAX Orange at Brentwood"), pass it as route: big
+    stations have many bays, and this returns only the ones that route serves.
     """
     with get_pool().connection() as conn:
-        return stops.find_stops(conn, lat=lat, lon=lon, name=name, radius_m=radius_m, limit=limit)
+        return stops.find_stops(
+            conn, lat=lat, lon=lon, name=name, radius_m=radius_m, route=route, limit=limit
+        )
 
 
 @mcp.tool(annotations=READ_ONLY)

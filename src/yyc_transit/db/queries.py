@@ -161,6 +161,9 @@ FIND_STOPS_NEAR = """
     WHERE ST_DWithin(geom::geography,
                      ST_SetSRID(ST_MakePoint(%(lon)s, %(lat)s), 4326)::geography, %(radius_m)s)
       AND (%(patterns)s::text[] IS NULL OR stop_name ~* ALL(%(patterns)s::text[]))
+      AND (%(route_id)s::text IS NULL OR EXISTS (
+            SELECT 1 FROM stop_times st JOIN trips t ON t.trip_id = st.trip_id
+            WHERE st.stop_id = stops.stop_id AND t.route_id = %(route_id)s))
     ORDER BY distance_m, stop_code
     LIMIT %(limit)s
 """
@@ -171,7 +174,18 @@ FIND_STOPS_BY_NAME = """
     SELECT stop_id, stop_code, stop_name, ST_Y(geom), ST_X(geom), NULL::int
     FROM stops
     WHERE stop_name ~* ALL(%(patterns)s::text[])
-    ORDER BY stop_name ~* %(ordered)s DESC, length(stop_name), stop_code
+      AND (%(route_id)s::text IS NULL OR EXISTS (
+            SELECT 1 FROM stop_times st JOIN trips t ON t.trip_id = st.trip_id
+            WHERE st.stop_id = stops.stop_id AND t.route_id = %(route_id)s))
+    ORDER BY
+        -- "City Hall station": CTrain platforms before bus stops named "... LRT Station".
+        %(prefer_rail)s AND EXISTS (
+            SELECT 1 FROM stop_times st
+            JOIN trips t ON t.trip_id = st.trip_id
+            JOIN routes r ON r.route_id = t.route_id
+            WHERE st.stop_id = stops.stop_id AND r.route_type = 0
+        ) DESC,
+        stop_name ~* %(ordered)s DESC, length(stop_name), stop_code
     LIMIT %(limit)s
 """
 
@@ -182,7 +196,7 @@ FIND_STOP_BY_CODE = """
 """
 
 ROUTES_AT_STOPS = """
-    SELECT DISTINCT st.stop_id, r.route_short_name
+    SELECT DISTINCT st.stop_id, r.route_short_name, r.route_long_name, r.route_type
     FROM stop_times st
     JOIN trips t ON t.trip_id = st.trip_id
     JOIN routes r ON r.route_id = t.route_id
@@ -201,7 +215,7 @@ NEXT_ARRIVALS = """
     ),
     scheduled AS (
         SELECT st.trip_id, st.stop_sequence, s.service_date, t.route_id,
-               r.route_short_name, t.trip_headsign,
+               r.route_short_name, r.route_long_name, r.route_type, t.trip_headsign,
                s.day_start
                  + make_interval(secs => coalesce(st.departure_s, st.arrival_s)) AS scheduled_at
         FROM service s
@@ -210,7 +224,8 @@ NEXT_ARRIVALS = """
         JOIN routes r ON r.route_id = t.route_id
         WHERE coalesce(st.departure_s, st.arrival_s) IS NOT NULL
     )
-    SELECT sc.route_short_name, sc.trip_headsign, sc.scheduled_at,
+    SELECT sc.route_short_name, sc.route_long_name, sc.route_type, sc.trip_headsign,
+           sc.scheduled_at,
            p.predicted_at, p.delay_s, rt.relationship
     FROM scheduled sc
     LEFT JOIN rt_stop_predictions p
@@ -229,7 +244,9 @@ NEXT_ARRIVALS = """
 
 ACTIVE_ALERTS = """
     SELECT a.header, a.effect, a.description, a.active_end,
-           coalesce((SELECT array_agg(DISTINCT r.route_short_name ORDER BY r.route_short_name)
+           coalesce((SELECT array_agg(
+                         ARRAY[r.route_short_name, r.route_long_name, r.route_type::text]
+                         ORDER BY r.route_short_name)
                      FROM routes r WHERE r.route_id = ANY(a.route_ids)), '{}') AS routes
     FROM rt_alerts a
     WHERE (a.active_start IS NULL OR a.active_start <= %(now)s)

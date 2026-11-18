@@ -154,21 +154,30 @@ questions covering:
 
 Ground truth comes from SQL against a frozen database snapshot, never from an LLM.
 
-Baseline, Claude Haiku 5.5, 40 cases × 3 runs:
+Claude Haiku 5.5, 40 cases × 3 runs:
 
-| | |
-|---|---|
-| Answer correct | **94.2%** (95% CI 88–97%) |
-| Right tools called | **100%** |
-| Latency p50 / p95 | 2.6 s / about 6 s |
-| Tool calls per question | 1.2 |
-| Cost of a full run | about $0.08 |
+| | Baseline | Now |
+|---|---|---|
+| Answer correct | 94.2% (95% CI 88–97%) | **100%** (95% CI 97–100%) |
+| Right tools called | 100% | **100%** |
+| Latency p50 / p95 | 2.6 s / 6.1 s | 2.2 s / 4.3 s |
+| Tool calls per question | 1.2 | 1.2 |
+| Cost of a full run | about $0.08 | about $0.08 |
 
-All 7 failures were arrival questions, caused by two weaknesses in the tools themselves:
-- **City Hall:** a bus stop named "City Hall LRT Station" ranks above the CTrain platforms.
-- **MAX Teal:** results show the route code "MT" without the name "MAX Teal".
+All 7 baseline failures were arrival questions, caused by the tools rather than the model:
+- **City Hall:** a bus stop named "City Hall LRT Station" ranked above the CTrain platforms,
+  which were listed as routes "201" and "202".
+- **MAX Teal:** results showed the route code "MT" without the name "MAX Teal".
 
-Results are in [`.claude/hillclimb/transit-agent/baseline/`](https://github.com/Abiolr/calgary-transit-MCP/tree/main/.claude/hillclimb/transit-agent/baseline);
+The fixes:
+- CTrain and MAX lines are shown by name (`Red Line (201)`, `MAX Teal (MT)`);
+- station searches list CTrain platforms first;
+- `find_stops` takes a `route`, so a station's many bays narrow to the ones that route serves.
+
+The suite is small, so 100% means these 40 questions pass, not that every question will.
+
+Results are in [`.claude/hillclimb/transit-agent/`](https://github.com/Abiolr/calgary-transit-MCP/tree/main/.claude/hillclimb/transit-agent)
+(`baseline/`, then `v1/` and `v2/`);
 how to run the suite is in [CONTRIBUTING.md](https://github.com/Abiolr/calgary-transit-MCP/blob/main/CONTRIBUTING.md#evals).
 
 ## More

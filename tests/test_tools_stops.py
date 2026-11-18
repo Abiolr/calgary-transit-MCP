@@ -35,7 +35,7 @@ def test_by_coordinates_nearest_first(db_conn: psycopg.Connection) -> None:
 def test_name_and_coordinates_combined(db_conn: psycopg.Connection) -> None:
     result = find_stops(db_conn, lat=51.0675, lon=-114.0620, radius_m=5000, name="city hall")
     assert _ids(result) == ["S3"]
-    assert result.stops[0].routes == ["201"]
+    assert result.stops[0].routes == ["Red Line (201)"]
 
 
 def test_no_match_is_empty_not_error(db_conn: psycopg.Connection) -> None:
@@ -57,3 +57,48 @@ def test_meta_reports_static_feed(db_conn: psycopg.Connection) -> None:
     assert meta.data_as_of is not None
     assert meta.is_stale is False
     assert "Open Government Licence" in meta.attribution
+
+
+# S3 is a CTrain stop; S8 "City Hall LRT Station" is a shorter name with no train service,
+# like Calgary's route 10 bus stop of that name. Shorter names rank first, so without a
+# station word S8 comes first.
+
+
+def test_station_query_ranks_ctrain_stops_first(db_conn: psycopg.Connection) -> None:
+    assert _ids(find_stops(db_conn, name="City Hall station")) == ["S3", "S8"]
+
+
+def test_train_query_ranks_ctrain_stops_first(db_conn: psycopg.Connection) -> None:
+    assert _ids(find_stops(db_conn, name="City Hall train")) == ["S3", "S8"]
+
+
+def test_plain_query_keeps_name_order(db_conn: psycopg.Connection) -> None:
+    assert _ids(find_stops(db_conn, name="City Hall")) == ["S8", "S3"]
+
+
+# --- route filter: "MAX Orange at Brentwood" -------------------------------------------
+# Big stations have more bays than fit in one page of results (Brentwood: 23), so the
+# bay a route uses can be cut off. Filtering by route returns only the stops it serves.
+
+
+def test_route_filter_by_name(db_conn: psycopg.Connection) -> None:
+    result = find_stops(db_conn, name="City Hall", route="Red Line")
+    assert _ids(result) == ["S3"]  # S8 has no Red Line service
+
+
+def test_route_filter_accepts_labels(db_conn: psycopg.Connection) -> None:
+    assert _ids(find_stops(db_conn, name="City Hall", route="Red Line (201)")) == ["S3"]
+
+
+def test_route_filter_near_a_point(db_conn: psycopg.Connection) -> None:
+    result = find_stops(db_conn, lat=51.0675, lon=-114.0620, radius_m=5000, route="3")
+    assert _ids(result) == ["S1", "S2"]  # S5 next to S1 isn't served by route 3
+
+
+def test_route_filter_with_no_match_is_empty(db_conn: psycopg.Connection) -> None:
+    assert find_stops(db_conn, name="Tuscany", route="3").stops == []
+
+
+def test_route_filter_unknown_route(db_conn: psycopg.Connection) -> None:
+    with pytest.raises(ToolError, match="No route matches"):
+        find_stops(db_conn, name="City Hall", route="Purple Line")

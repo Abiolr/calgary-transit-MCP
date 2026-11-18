@@ -27,7 +27,10 @@ class Stop(BaseModel):
     lat: float
     lon: float
     distance_m: int | None = None
-    routes: list[str] = Field(default=[], description="Routes that serve this stop")
+    routes: list[str] = Field(
+        default=[],
+        description='Routes that serve this stop: "3", or "Red Line (201)", "MAX Teal (MT)"',
+    )
 
 
 class StopsResult(BaseModel):
@@ -36,7 +39,7 @@ class StopsResult(BaseModel):
 
 
 class Arrival(BaseModel):
-    route: str
+    route: str = Field(description='"3", or "Red Line (201)" for CTrain and MAX lines')
     headsign: str | None
     scheduled: datetime
     predicted: datetime | None = None
@@ -55,7 +58,7 @@ class Alert(BaseModel):
     header: str
     effect: str | None = None
     description: str | None = None
-    routes: list[str] = []
+    routes: list[str] = Field(default=[], description='"3", or "Red Line (201)"')
     active_until: datetime | None = None
 
 

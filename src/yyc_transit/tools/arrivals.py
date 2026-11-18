@@ -7,7 +7,7 @@ from yyc_transit.gtfs_time import CALGARY_TZ, service_time_to_datetime
 from yyc_transit.models import Arrival, ArrivalsResult
 from yyc_transit.service_days import active_service_ids
 from yyc_transit.tools.meta import live_meta, local, minutes
-from yyc_transit.tools.routes import resolve_route, resolve_stop
+from yyc_transit.tools.routes import resolve_route, resolve_stop, route_label
 
 MAX_LIMIT = 20
 # A bus scheduled a moment ago may still be at the stop; look this far back.
@@ -53,7 +53,16 @@ def next_arrivals(
     ).fetchall()
 
     arrivals = []
-    for short_name, headsign, scheduled_at, predicted_at, delay_s, relationship in rows:
+    for (
+        short_name,
+        long_name,
+        route_type,
+        headsign,
+        scheduled_at,
+        predicted_at,
+        delay_s,
+        relationship,
+    ) in rows:
         if relationship == "CANCELED":
             status = "cancelled"
         elif predicted_at is not None:
@@ -62,7 +71,7 @@ def next_arrivals(
             status = "scheduled"
         arrivals.append(
             Arrival(
-                route=short_name,
+                route=route_label(short_name, long_name, route_type),
                 headsign=headsign,
                 scheduled=local(scheduled_at),
                 predicted=local(predicted_at) if predicted_at and status == "live" else None,

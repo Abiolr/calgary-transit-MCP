@@ -80,7 +80,7 @@ def test_after_midnight_trip_from_yesterdays_service(db_conn: psycopg.Connection
 def test_route_filter_by_name(db_conn: psycopg.Connection) -> None:
     assert next_arrivals(db_conn, stop_id="S3", route="3", now=NOW).arrivals == []
     [a] = next_arrivals(db_conn, stop_id="S3", route="Red Line", now=NOW).arrivals
-    assert (a.route, a.scheduled) == ("201", local(8, 0))
+    assert (a.route, a.scheduled) == ("Red Line (201)", local(8, 0))
 
 
 def test_stop_code_accepted(db_conn: psycopg.Connection) -> None:

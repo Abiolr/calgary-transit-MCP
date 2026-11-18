@@ -5,7 +5,7 @@ from psycopg import Connection
 from yyc_transit.db import queries
 from yyc_transit.models import Alert, AlertsResult
 from yyc_transit.tools.meta import live_meta, local
-from yyc_transit.tools.routes import resolve_route, resolve_stop
+from yyc_transit.tools.routes import resolve_route, resolve_stop, route_label
 
 MAX_ALERTS = 10
 MAX_DESCRIPTION_CHARS = 500
@@ -36,7 +36,7 @@ def route_alerts(
             header=header,
             effect=effect,
             description=_truncate(description),
-            routes=list(routes),
+            routes=[route_label(short, long, int(kind)) for short, long, kind in routes],
             active_until=local(active_end) if active_end else None,
         )
         for header, effect, description, active_end, routes in rows

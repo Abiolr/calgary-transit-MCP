@@ -5,7 +5,7 @@ import re
 import pytest
 from mcp.server.mcpserver.exceptions import ToolError
 
-from yyc_transit.tools.routes import RouteRef, match_route
+from yyc_transit.tools.routes import RouteRef, match_route, route_label
 from yyc_transit.tools.stops import ranking_pattern, stop_name_patterns
 
 ROUTES = [
@@ -32,6 +32,9 @@ ROUTES = [
         ("Red Line", "201"),
         ("red", "201"),
         ("201", "201"),
+        # Tools show routes as labels; the model may pass one straight back.
+        ("Red Line (201)", "201"),
+        ("MAX Teal (MT)", "MT"),
     ],
 )
 def test_match_route(text: str, short_name: str) -> None:
@@ -99,3 +102,32 @@ def test_ordered_pattern_prefers_query_word_order() -> None:
     as_python = pattern.replace(r"\m", r"\b").replace(r"\M", r"\b")
     assert re.search(as_python, "SB Centre ST N @ 16 AV N", re.IGNORECASE)
     assert not re.search(as_python, "EB Centre AV @ 16 ST E", re.IGNORECASE)
+
+
+LRT, BUS = 0, 3
+
+
+@pytest.mark.parametrize(
+    ("short", "long", "route_type", "label"),
+    [
+        # Riders say "Red Line" and "MAX Teal", not 201 and MT; the code stays for the tools.
+        ("201", "Red Line - Somerset - Bridlewood/Tuscany CTrain", LRT, "Red Line (201)"),
+        ("202", "Blue Line - Saddletowne/69 Street CTrain", LRT, "Blue Line (202)"),
+        ("MT", "MAX Teal Westbrook/Douglas Glen", BUS, "MAX Teal (MT)"),
+        ("MO", "MAX Orange Brentwood/Saddletowne", BUS, "MAX Orange (MO)"),
+        ("201", "Red Line", LRT, "Red Line (201)"),
+        # Numbered buses keep their number: their long names aren't what riders say.
+        ("3", "Sandstone/Elbow Drive", BUS, "3"),
+        ("300", "BRT Airport/City Centre", BUS, "300"),
+        # No usable long name: fall back to the code.
+        ("MT", "", BUS, "MT"),
+        ("201", None, LRT, "201"),
+    ],
+)
+def test_route_label(short: str, long: str | None, route_type: int, label: str) -> None:
+    assert route_label(short, long, route_type) == label
+
+
+def test_train_counts_as_a_station_word() -> None:
+    # "next train at City Hall": "train" must not be a required word (no stop name has it).
+    assert _matches("city hall train", "WB City Hall/Bow Valley College (Free Fare Zone)")
