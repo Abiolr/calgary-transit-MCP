@@ -150,6 +150,8 @@ the wheel build/install, and a UTC-6 check inside the Docker image.
 
 - Version lives in `pyproject.toml` and twice in `server.json`; `tests/test_release.py` checks
   they agree and that README carries the `mcp-name:` marker. Steps in CONTRIBUTING.md.
+- Releases publish from `release.yml` on a `v*` tag pushed from `main` (PyPI trusted
+  publishing + MCP Registry OIDC). Don't `uv publish` by hand.
 - README is the PyPI page: use absolute GitHub URLs for repo links.
 
 ## Scope (do NOT build)
