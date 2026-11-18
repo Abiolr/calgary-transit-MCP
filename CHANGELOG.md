@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Hosted server:** a public instance runs on Railway at
+  `https://mcp-production-5d8ac39d.up.railway.app/mcp`; the README explains how to connect
+  and how it's deployed.
+
 ## 0.1.0 (2026-11-17)
 
 First release.

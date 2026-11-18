@@ -26,6 +26,27 @@ An [MCP](https://modelcontextprotocol.io) server that lets AI assistants answer
 
 <sub>These are real answers from the [eval suite](#evals) (Claude Haiku 5.5), lightly trimmed.</sub>
 
+## Use the hosted server
+
+A public instance runs at:
+
+```
+https://mcp-production-5d8ac39d.up.railway.app/mcp
+```
+
+Nothing to install:
+- **Claude.ai or Claude Desktop:** Settings → Connectors → **Add custom connector**, then paste
+  the URL above.
+- **Claude Code:**
+  ```bash
+  claude mcp add --transport http yyc-transit https://mcp-production-5d8ac39d.up.railway.app/mcp
+  ```
+
+Then ask: "When's the next train at City Hall?"
+
+It's a hobby deployment with no uptime guarantee. A redeploy drops open sessions; reconnect
+and carry on. To run your own, see [below](#run-it-yourself-docker).
+
 ## Tools
 
 | Tool | What it answers |
@@ -63,7 +84,7 @@ GTFS-Realtime (30 s)   ──▶           (schedule, live state,       (6 tools
 The **worker** has to run all the time: it keeps the live state current and writes the delay
 history that reliability is computed from. The **MCP server** only reads the database.
 
-## Quick start (Docker)
+## Run it yourself (Docker)
 
 Needs Docker. This starts the database, runs the migrations, loads the schedule (about a
 minute) and starts polling the live feeds:
@@ -141,8 +162,15 @@ Set these as environment variables, or in a `.env` file in the working directory
 Run the worker on an always-on host; if it sleeps, the reliability history gets gaps.
 - **Resource use:** about 70 MB of RAM for the worker and about 300 MB for Postgres.
 - **History growth:** tens of MB a day.
-- **Railway:** a PostGIS template plus this repo's `Dockerfile` (start command
-  `yyc-transit-worker`, pre-deploy `yyc-transit-migrate`) works as is.
+- **Railway** (how the hosted server runs): a PostGIS template plus two services built from
+  this repo's `Dockerfile`:
+  - **worker:** start command `yyc-transit-worker`, pre-deploy `yyc-transit-migrate`;
+  - **mcp:** start command
+    `yyc-transit-mcp --transport streamable-http --host 0.0.0.0 --port 8000`, with a public
+    domain whose target port is 8000. No pre-deploy step: the worker runs the migrations.
+
+  Give both services `DATABASE_URL` from the PostGIS service's private (`railway.internal`)
+  URL.
 
 ## Evals
 
