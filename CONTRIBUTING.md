@@ -77,8 +77,33 @@ Read failures before trusting a score: grader bugs look like model failures.
 
 ## Releasing
 
-1. Update the version in `pyproject.toml` and `server.json` (both of its `version` fields),
-   and add a `CHANGELOG.md` entry. `tests/test_release.py` checks these agree.
-2. `uv build`, then `uvx twine check dist/*`. Publish with `uv publish`.
-3. `mcp-publisher login github`, then `mcp-publisher validate`, then `mcp-publisher publish`.
-   The README's `mcp-name:` marker must match `server.json` `name`.
+Releases publish from `.github/workflows/release.yml` when a `v*` tag is pushed.
+
+1. In a PR, update the version in `pyproject.toml` and `server.json` (both of its `version`
+   fields), and date the `CHANGELOG.md` section (`## X.Y.Z (YYYY-MM-DD)`).
+   `tests/test_release.py` checks these agree.
+2. Merge to `main`.
+3. Tag `main` and push the tag:
+   ```bash
+   git checkout main && git pull
+   git tag vX.Y.Z && git push origin vX.Y.Z
+   ```
+
+The workflow then:
+- checks the tag matches the version and is on `main`;
+- runs the fast tests, builds, and runs `twine check`;
+- publishes to PyPI (trusted publishing, after approval in the `pypi` environment);
+- registers the server in the MCP Registry (`mcp-publisher`, GitHub OIDC);
+- creates a GitHub release with the changelog section.
+
+If the Registry step fails, PyPI is already published: fix the problem and re-run that job from
+the Actions page. PyPI never accepts the same version twice.
+
+**One-time setup:**
+- on pypi.org, a pending publisher for `yyc-transit-mcp`: repo `Abiolr/calgary-transit-MCP`,
+  workflow `release.yml`, environment `pypi`;
+- on GitHub, an environment named `pypi`.
+
+**By hand, only if the workflow can't be used:** `uv build`, `uvx twine check dist/*`,
+`uv publish`, then `mcp-publisher login github`, `mcp-publisher validate`, `mcp-publisher
+publish`. The README's `mcp-name:` marker must match `server.json` `name`.
