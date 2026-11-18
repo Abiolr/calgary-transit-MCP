@@ -74,8 +74,9 @@ Most of the work is here. The feed, as seen in November 2026:
   so routes are resolved through `trip_id`.
 - **Alerts are HTML.** `header_text` is empty; the text is HTML in `description_text`, with the
   effect in a `data-effect` attribute.
-- **Bad files.** The portal sometimes serves a truncated `.pb` for a few seconds. The error is
-  recorded, and the next poll retries.
+- **Damaged files.** The portal often serves a damaged `.pb`: about 1 in 3 trip-update downloads
+  on 2026-11-17. A copy a few seconds later is fine, so a damaged file is downloaded once more
+  after 5 s. If that fails too, the error is recorded and the next poll tries again.
 - **Stale data.** Each feed's header timestamp is checked. Stale data is never presented as live.
 
 ### Time zones

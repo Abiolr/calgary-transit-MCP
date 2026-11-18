@@ -107,8 +107,10 @@ the wheel build/install, and a UTC-6 check inside the Docker image.
 - RT `route_id` is the static id prefix (`306` vs `306-20800`, short name `MT`). Resolve routes via
   `trip_id`; alerts are mapped in `poller._route_id_map`.
 - Alert `header_text` is empty; text is HTML in `description_text`. Use the parsed `rt_alerts`.
-- The portal sometimes serves a truncated `.pb` for ~20 s (DecodeError). The poller records
-  the error in `rt_feed_status` and the next poll retries; don't add retry loops.
+- The portal often serves a damaged `.pb` (DecodeError; ~1 in 3 trip-update downloads on
+  2026-11-17, in runs of 2-5). `feeds.fetch_feed` downloads it **once** more after 5 s and logs
+  sizes (`rt_feed.damaged_retry`); if that fails too, the error goes to `rt_feed_status` and
+  the next poll tries again. One retry, not a loop; network errors aren't retried.
 - **CTrain predictions arrive ~1 h late** (every Red/Blue Line trip since 2026-11-09), as if
   the producer still used UTC-7. Confirmed 2026-11-11: stops due within minutes were predicted
   an hour out; buses are fine. The poller shifts CTrain delays of +55-65 min back an hour
